@@ -1923,7 +1923,7 @@ function wireCommon(){
          (c.email && normalizarTxt(c.email).includes(texto)) || (c.personaContacto && normalizarTxt(c.personaContacto).includes(texto)))
       ).slice(0,6);
       const ventasMatch = misVentas(state.ventas).filter(v=> !esEndoso(v) &&
-        (tieneCompacto(v.numeroPoliza, v.vehPlaca) || folioV(v.folio).toLowerCase().includes(texto))
+        (tieneCompacto(v.numeroPoliza, v.vehPlaca, ...placasDeVenta(v)) || folioV(v.folio).toLowerCase().includes(texto))
       ).sort((a,b)=> semaforoPoliza(a).orden - semaforoPoliza(b).orden).slice(0,8);
       const vigentesDe = c => state.ventas.filter(v=> v.clienteId===c.id && ventaSeguroActiva(v) && !esEndoso(v) && v.vigenciaFin && daysUntil(v.vigenciaFin)>=0).length;
       if(clientesMatch.length===0 && ventasMatch.length===0){
@@ -2244,7 +2244,7 @@ function abrirHistorialAuditoria(){
         </div>
         <div class="card" style="padding:0;max-height:380px;overflow-y:auto;">
           <table><thead><tr><th>Fecha</th><th>Autor</th><th>Acción</th><th>Descripción</th></tr></thead><tbody>
-            ${entradas.length===0 ? `<tr class="empty-row"><td colspan="4">No hay movimientos que coincidan con el filtro.</td></tr>` : entradas.slice(0,300).map(a=>`<tr><td style="white-space:nowrap;">${new Date(a.fecha).toLocaleString('es-PE',{dateStyle:'short',timeStyle:'short'})}</td><td>${a.autor}</td><td>${ETIQUETAS_ACCION[a.accion]||a.accion}</td><td>${a.descripcion||''}</td></tr>`).join('')}
+            ${entradas.length===0 ? `<tr class="empty-row"><td colspan="4">No hay movimientos que coincidan con el filtro.</td></tr>` : entradas.slice(0,300).map(a=>`<tr><td style="white-space:nowrap;">${new Date(a.fecha).toLocaleString('es-PE',{dateStyle:'short',timeStyle:'short'})}</td><td>${a.autor}</td><td>${ETIQUETAS_ACCION[a.accion]||a.accion}</td><td>${escHTML(a.descripcion||'')}</td></tr>`).join('')}
           </tbody></table>
           ${entradas.length>300 ? `<div class="hint" style="padding:10px;">Mostrando los 300 más recientes de ${entradas.length}.</div>` : ''}
         </div>
@@ -3401,7 +3401,7 @@ function viewVentas(){
               <td class="folio">${folioV(v.folio)}</td>
               <td>${cli?cli.nombre:'—'}</td>
               <td>${v.aseguradora||'—'}${v.numeroPoliza ? `<div class="hint">Póliza: ${v.numeroPoliza}</div>` : ''}</td>
-              <td>${prodLabel(v.tipoProducto)}</td>
+              <td>${prodLabel(v.tipoProducto)}${pillFlota(v)}</td>
               <td>${ase?ase.nombre:'<span class="pill pill-gray">Directa</span>'}</td>
               <td><span class="pill ${v.canalVenta==='alta_corredores'?'pill-gold':'pill-gray'}">${v.canalVenta==='alta_corredores'?'Alta Corredores':'Directo'}</span></td>
               <td><span class="pill ${claseTipoVenta(v.tipoVenta)}">${etiquetaTipoVenta(v.tipoVenta)}</span>${esEndoso(v) && v.endosoNumero ? `<div class="hint">N° ${v.endosoNumero}</div>` : ''}</td>
@@ -7573,7 +7573,7 @@ function wireVistasPolizas(){
         decir('Comprobando la nube…');
         const id = await guardarArchivoFirebase(final.name, await leerComoDataUrl(final), (hecho, total)=> decir(`Subiendo ${total?Math.round(hecho*100/total):0} % (${fmtMB(hecho)} de ${fmtMB(total)} MB)…`));
         if(v.polizaPDFId) eliminarArchivoFirebase(v.polizaPDFId);
-        v.polizaPDFId = id; v.polizaPDFNombre = final.name;
+        v.polizaPDFId = id; v.polizaPDFNombre = final.name; v.pdfPendiente = '';
         registrarAuditoria('editar', 'venta', v.id, `PDF de la póliza adjuntado: ${final.name}`);
         save(); render();
       }catch(err){ decir('No se subió: ' + err.message, 'var(--danger)'); }
@@ -8941,10 +8941,10 @@ function viewFichaCliente(id){
             <td><span class="folio">${esc(v.numeroPoliza||'—')}</span><div class="hint">${folioV(v.folio)}${ends.length?` · ＋${ends.length} endoso(s)`:''}</div></td>
             <td>${esc(prodLabel(v.tipoProducto))}</td>
             <td>${esc(v.aseguradora||'—')}</td>
-            <td>${v.vehPlaca ? `<b class="num" style="border:1.5px solid var(--ink);border-radius:4px;padding:0 5px;">${esc(v.vehPlaca)}</b>` : pideplaca ? '<span class="pill pill-red">Falta placa</span>' : '<span class="hint">—</span>'}${vehiculo?`<div class="hint">${esc(vehiculo)}</div>`:''}</td>
+            <td>${v.vehPlaca ? `<b class="num" style="border:1.5px solid var(--ink);border-radius:4px;padding:0 5px;">${esc(v.vehPlaca)}</b>${pillFlota(v)}` : pideplaca ? '<span class="pill pill-red">Falta placa</span>' : '<span class="hint">—</span>'}${vehiculo?`<div class="hint">${esc(vehiculo)}</div>`:''}</td>
             <td class="num" style="text-align:right;white-space:nowrap;">${prima?fmtMonedaVal(prima, v.moneda):'—'}${primaAproximada(v)?'<div><span class="pill pill-gray" title="Prima estimada desde el reporte de Alta: pon la prima real del PDF">≈ aprox.</span></div>':''}</td>
             <td style="white-space:nowrap;">${v.vigenciaInicio?fmtDate(v.vigenciaInicio)+' → ':''}${v.vigenciaFin?fmtDate(v.vigenciaFin):'—'}<div class="hint">${v.formaPago==='contado'?'Contado':v.formaPago==='cupones'?'Cupones':v.formaPago==='debito_automatico'?'Débito automático':''}</div></td>
-            <td>${v.polizaPDFId ? `<a href="#" data-ver-pdf-poliza="${v.id}" title="${esc(v.polizaPDFNombre||'')}">📄 Ver</a>` : '<span class="hint">Sin PDF</span>'}</td>
+            <td>${v.polizaPDFId ? `<a href="#" data-ver-pdf-poliza="${v.id}" title="${esc(v.polizaPDFNombre||'')}">📄 Ver</a>${v.pdfPendiente ? ' <span class="pill pill-red" title="El último PDF no se pudo subir">⚠ PDF pendiente</span>' : ''}` : v.pdfPendiente ? `<span class="pill pill-red" title="${esc(v.pdfPendiente)}">⚠ PDF pendiente</span>` : '<span class="hint">Sin PDF</span>'}</td>
             <td style="white-space:nowrap;"><button class="btn btn-ghost btn-sm" data-edit-venta="${v.id}">Editar</button>${s.sinCerrar ? `<span style="margin-left:4px;">${botonesCierrePoliza(v)}</span>` : ''}${renovable ? `<button class="btn btn-sm" data-renov-actualizar="${v.id}" style="margin-left:4px;" title="Etapa de la renovación, prima propuesta y próximo contacto (Mesa de renovaciones)">🔁 Renovación</button>` : ''}</td>
           </tr>`; }).join('')}
         </tbody>
@@ -9773,6 +9773,79 @@ function elegirPDFYRegistrar(boton, base){
   input.onchange = () => { if(input.files[0]) registrarVentaDesdePDF(input.files[0], boton, base); };
   input.click();
 }
+// Escapa texto para ponerlo dentro de un value="..." o un <textarea>: así un nombre con comillas o < no rompe el formulario.
+function escHTML(t){ return String(t??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+// ---- Pólizas de flota vehicular: varios vehículos (hasta 15) bajo una sola póliza ----
+const MAX_VEHICULOS_FLOTA = 15;
+const USOS_VEHICULO = [['particular','Particular'],['comercial','Comercial'],['taxi','Taxi / Transporte'],['carga','Carga pesada']];
+function placasDeVenta(v){ return v && v.flota && Array.isArray(v.vehiculos) && v.vehiculos.length ? v.vehiculos.map(x=>x.placa).filter(Boolean) : (v && v.vehPlaca ? [v.vehPlaca] : []); }
+function pillFlota(v){ return v && v.flota ? ` <span class="pill pill-gray" title="${escHTML(placasDeVenta(v).join(', '))}">🚚 Flota · ${(v.vehiculos||[]).length} veh.</span>` : ''; }
+function filaFlotaHTML(x){
+  x = x || {};
+  const anios = Array.from({length:2030-1990+1},(_,i)=>2030-i);
+  return `<tr class="fl-fila">
+    <td class="fl-num hint"></td>
+    <td><input type="text" class="fl-placa" value="${escHTML(x.placa||'')}" style="width:90px;text-transform:uppercase;" placeholder="ABC123"></td>
+    <td><input type="text" class="fl-marca" list="mFlotaMarcas" value="${escHTML(x.marca||'')}" style="width:110px;"></td>
+    <td><input type="text" class="fl-modelo" value="${escHTML(x.modelo||'')}" style="width:120px;"></td>
+    <td><select class="fl-anio"><option value=""></option>${anios.map(a=>`<option value="${a}" ${String(x.anio)===String(a)?'selected':''}>${a}</option>`).join('')}</select></td>
+    <td><input type="text" class="fl-serie" value="${escHTML(x.serie||'')}" style="width:150px;" placeholder="Serie / VIN"></td>
+    <td><select class="fl-uso"><option value=""></option>${USOS_VEHICULO.map(([id,l])=>`<option value="${id}" ${x.uso===id?'selected':''}>${l}</option>`).join('')}</select></td>
+    <td><input type="number" step="0.01" min="0" class="fl-suma" value="${escHTML(x.suma||'')}" style="width:100px;"></td>
+    <td><button type="button" class="btn btn-ghost btn-sm fl-quitar" title="Quitar este vehículo">✕</button></td>
+  </tr>`;
+}
+function leerFilasFlota(){
+  return Array.from(document.querySelectorAll('#mFlotaFilas .fl-fila')).map(tr=>({
+    placa: tr.querySelector('.fl-placa').value.trim().toUpperCase().replace(/[\s-]/g,''),
+    marca: tr.querySelector('.fl-marca').value.trim(),
+    modelo: tr.querySelector('.fl-modelo').value.trim(),
+    anio: tr.querySelector('.fl-anio').value,
+    serie: tr.querySelector('.fl-serie').value.trim().toUpperCase(),
+    uso: tr.querySelector('.fl-uso').value,
+    suma: parseFloat(tr.querySelector('.fl-suma').value)||0,
+  })).filter(x=> x.placa || x.marca || x.modelo || x.serie || x.suma);
+}
+// Historial con valor anterior → nuevo: describe qué campos cambiaron al editar una venta o un cliente.
+const ETIQUETAS_CAMBIO = {
+  clienteId:'Cliente', asesorId:'Asesor', aseguradora:'Aseguradora', numeroPoliza:'N° de póliza', tipoProducto:'Producto', tipoVenta:'Tipo de venta', canalVenta:'Canal de venta',
+  moneda:'Moneda', primaBruta:'Prima total', primaNeta:'Prima neta', porcentajeComisionAseguradora:'% comisión aseguradora', modoComisionAseguradora:'Modo de comisión', comisionTotal:'Comisión FG',
+  porcentajeFG:'% comisión FG', tipoComisionAsesor:'Tipo de comisión asesor', valorComisionAsesor:'Comisión asesor', estadoComision:'Pago al asesor', fechaPagoComision:'Fecha de pago de comisión',
+  fechaVenta:'Fecha de emisión', vigenciaInicio:'Inicio de vigencia', vigenciaFin:'Fin de vigencia', formaPago:'Forma de pago', cantidadCuotas:'Cuotas', proximaCuotaFecha:'Próxima cuota',
+  estadoVenta:'Estado de la venta', motivoAnulacion:'Motivo de anulación', fechaAnulacion:'Fecha de anulación', vehPlaca:'Placa', vehSumaAsegurada:'Suma asegurada', notas:'Notas',
+  polizaPDFNombre:'PDF de la póliza', endosoNumero:'N° de endoso', flota:'Póliza de flota', vehiculos:'Vehículos de la flota',
+  nombre:'Nombre', tipoDocumento:'Tipo de documento', documento:'Documento', celular1:'Celular 1', celular2:'Celular 2', email:'Correo 1', email2:'Correo 2', direccion:'Dirección',
+  ciudad:'Ciudad', personaContacto:'Persona de contacto', fechaNacimiento:'Fecha de nacimiento', estadoContacto:'Estado de contacto', origenProspecto:'Origen', proximoContactoFecha:'Próximo contacto',
+  asesorAsignado:'Asesor asignado', etiquetas:'Etiquetas', datosAdicionales:'Observaciones'
+};
+const CAMPOS_CAMBIO_OMITIDOS = ['id','folio','polizaPDFId','pdfPendiente','cronogramaCuotas','requisitos','pagosComision','beneficios','cuotasAlDia'];
+function textoValorCambio(k, val){
+  if(val===undefined || val===null || val==='' || (Array.isArray(val) && !val.length)) return '(vacío)';
+  if(k==='clienteId'){ const c = state.clientes.find(x=>x.id===val); return c ? c.nombre : val; }
+  if(k==='asesorId' || k==='asesorAsignado'){ const a = (state.asesores||[]).find(x=>x.id===val); return a ? a.nombre : val; }
+  if(k==='vehiculos' && Array.isArray(val)) return `${val.length} vehículo(s): ${val.map(x=>x.placa||'s/placa').join(', ')}`.slice(0,120);
+  if(typeof val==='boolean') return val ? 'Sí' : 'No';
+  if(Array.isArray(val)) return val.join(', ');
+  if(typeof val==='object') return '(modificado)';
+  if(typeof val==='number') return String(Math.round(val*100)/100);
+  if(/^\d{4}-\d{2}-\d{2}$/.test(String(val))) return fmtDate(val);
+  const t = String(val); return t.length>60 ? t.slice(0,57)+'…' : t;
+}
+function describirCambios(antes, despues){
+  antes = antes || {};
+  const norm = x => (x===undefined || x===null) ? '' : (typeof x==='object' ? JSON.stringify(x) : String(x));
+  const cambios = [];
+  Object.keys(despues||{}).forEach(k=>{
+    if(CAMPOS_CAMBIO_OMITIDOS.includes(k)) return;
+    const a = antes[k], d = despues[k];
+    if(norm(a)===norm(d)) return;
+    if(['primaBruta','comisionTotal','valorComisionAsesor','porcentajeFG','porcentajeComisionAseguradora','cantidadCuotas','vehSumaAsegurada'].includes(k) && (Number(a)||0)===(Number(d)||0)) return;
+    cambios.push(`${ETIQUETAS_CAMBIO[k]||k}: ${textoValorCambio(k,a)} → ${textoValorCambio(k,d)}`);
+  });
+  if(despues && antes.cronogramaCuotas && despues.cronogramaCuotas && norm(antes.cronogramaCuotas)!==norm(despues.cronogramaCuotas)) cambios.push('Cronograma de cuotas actualizado');
+  const txt = cambios.join(' · ');
+  return txt.length>900 ? txt.slice(0,897)+'…' : txt;
+}
 function modalVenta(){
   const bitDeModal = bitacoraDeTab();
   const ventaOrigen = (!editing.id && editing.duplicarDesdeId) ? state.ventas.find(x=>x.id===editing.duplicarDesdeId) : null;
@@ -9816,13 +9889,13 @@ function modalVenta(){
     <div class="panel-title" style="margin-top:0;">1. Datos del cliente</div>
     <div class="field" style="position:relative;">
       <label>Cliente *</label>
-      <input type="text" id="mClienteBuscar" style="width:100%;" placeholder="Escribe el nombre del cliente…" autocomplete="off" value="${v.clienteId ? (state.clientes.find(c=>c.id===v.clienteId)||{}).nombre||'' : ''}">
-      <input type="hidden" id="mCliente" value="${v.clienteId||''}">
+      <input type="text" id="mClienteBuscar" style="width:100%;" placeholder="Escribe el nombre del cliente…" autocomplete="off" value="${escHTML(v.clienteId ? (state.clientes.find(c=>c.id===v.clienteId)||{}).nombre : '')}">
+      <input type="hidden" id="mCliente" value="${escHTML(v.clienteId||'')}">
       <div id="mClienteResultados" style="display:none;position:absolute;z-index:9999;top:100%;left:0;right:0;background:var(--surface);border:1px solid var(--border);border-radius:8px;max-height:220px;overflow-y:auto;box-shadow:0 4px 14px rgba(0,0,0,0.12);"></div>
     </div>
     <div class="hint">El RUC/DNI, dirección y contacto del cliente se administran desde su ficha en Clientes.</div>
     <div class="field-row" style="align-items:flex-end;">
-      <div class="field" style="flex:1;"><label>Asesor asignado (vacío = venta directa)</label><select id="mAsesor" style="width:100%;" ${esAsesorSesion()?'disabled':''}><option value="">Venta directa</option>${state.asesores.slice().sort((a,b)=>a.nombre.localeCompare(b.nombre,'es',{sensitivity:'base'})).map(a=>`<option value="${a.id}" ${(esAsesorSesion()?sesionEfectiva().asesorId:v.asesorId)===a.id ? 'selected' : ''}>${a.nombre}</option>`).join('')}</select></div>
+      <div class="field" style="flex:1;"><label>Asesor asignado (vacío = venta directa)</label><select id="mAsesor" style="width:100%;" ${esAsesorSesion()?'disabled':''}><option value="">Venta directa</option>${state.asesores.slice().sort((a,b)=>a.nombre.localeCompare(b.nombre,'es',{sensitivity:'base'})).map(a=>`<option value="${escHTML(a.id)}" ${(esAsesorSesion()?sesionEfectiva().asesorId:v.asesorId)===a.id ? 'selected' : ''}>${a.nombre}</option>`).join('')}</select></div>
       <div class="field" style="flex:0;">${esAsesorSesion() ? '' : `<button type="button" class="btn btn-ghost btn-sm" id="mNuevoAsesor" style="white-space:nowrap;">+ Nuevo asesor</button>`}</div>
     </div>
     <div class="field"><label>Canal de venta</label><select id="mCanal" style="width:100%;">
@@ -9837,7 +9910,7 @@ function modalVenta(){
       <div class="field" style="flex:1;"><label>${bitDeModal==='asesorias' ? 'Empresa' : 'Compañía de seguros'}</label><select id="mAseguradora" style="width:100%;"><option value="">Seleccionar…</option>${(state.aseguradoras||[]).slice().sort((a,b)=>a.localeCompare(b,'es',{sensitivity:'base'})).map(a=>`<option value="${a}" ${v.aseguradora===a?'selected':''}>${a}</option>`).join('')}</select></div>
       <div class="field" style="flex:0;"><button type="button" class="btn btn-ghost btn-sm" id="mNuevaAseguradora" style="white-space:nowrap;">${bitDeModal==='asesorias' ? '+ Nueva empresa' : '+ Nueva compañía'}</button></div>
     </div>
-    <div class="field"><label>${bitDeModal==='asesorias' ? 'N° RUC' : 'N° de póliza'}</label><input type="text" id="mNumeroPoliza" style="width:100%;" value="${v.numeroPoliza||''}" placeholder="${bitDeModal==='asesorias' ? 'Ej. 20481234567' : 'Ej. RG-00123'}"></div>
+    <div class="field"><label>${bitDeModal==='asesorias' ? 'N° RUC' : 'N° de póliza'}</label><input type="text" id="mNumeroPoliza" style="width:100%;" value="${escHTML(v.numeroPoliza||'')}" placeholder="${bitDeModal==='asesorias' ? 'Ej. 20481234567' : 'Ej. RG-00123'}"></div>
     <div class="field" id="mFilaQuienPago" style="${v.tipoProducto==='soat'?'':'display:none;'}">
       <label>¿Quién pagó la prima del SOAT?</label>
       <select id="mQuienPagoPrima" style="width:100%;">
@@ -9859,11 +9932,11 @@ function modalVenta(){
     </div>
     <div id="mBloqueSCTR" style="${['sctr_pension','sctr_salud','vida_ley'].includes(v.tipoProducto)?'':'display:none;'}">
       <div class="field-row">
-        <div class="field"><label>Cantidad de trabajadores</label><input type="number" min="0" id="mCantTrabajadores" style="width:100%;" value="${v.cantidadTrabajadores||''}" placeholder="Ej. 25"></div>
-        <div class="field"><label>Monto de planilla mensual</label><input type="number" step="0.01" min="0" id="mMontoPlanilla" style="width:100%;" value="${v.montoPlanilla||''}" placeholder="Monto"></div>
+        <div class="field"><label>Cantidad de trabajadores</label><input type="number" min="0" id="mCantTrabajadores" style="width:100%;" value="${escHTML(v.cantidadTrabajadores||'')}" placeholder="Ej. 25"></div>
+        <div class="field"><label>Monto de planilla mensual</label><input type="number" step="0.01" min="0" id="mMontoPlanilla" style="width:100%;" value="${escHTML(v.montoPlanilla||'')}" placeholder="Monto"></div>
       </div>
       <div class="field-row">
-        <div class="field"><label>Actividad / rubro</label><input type="text" id="mActividadRealizar" style="width:100%;" value="${v.actividadRealizar||''}" placeholder="Ej. Construcción, oficina, logística"></div>
+        <div class="field"><label>Actividad / rubro</label><input type="text" id="mActividadRealizar" style="width:100%;" value="${escHTML(v.actividadRealizar||'')}" placeholder="Ej. Construcción, oficina, logística"></div>
         <div class="field" style="flex:0.6;"><label>Nivel de riesgo</label><select id="mNivelRiesgo" style="width:100%;">
           <option value="">—</option>
           <option value="bajo" ${v.nivelRiesgo==='bajo'?'selected':''}>Bajo</option>
@@ -9871,14 +9944,14 @@ function modalVenta(){
           <option value="alto" ${v.nivelRiesgo==='alto'?'selected':''}>Alto</option>
         </select></div>
       </div>
-      <div class="field"><label>Lugar(es) de operaciones</label><input type="text" id="mLugarOperaciones" style="width:100%;" value="${v.lugarOperaciones||''}" placeholder="Dirección(es) donde trabajan los asegurados"></div>
+      <div class="field"><label>Lugar(es) de operaciones</label><input type="text" id="mLugarOperaciones" style="width:100%;" value="${escHTML(v.lugarOperaciones||'')}" placeholder="Dirección(es) donde trabajan los asegurados"></div>
     </div>
     <div class="field"><label>${esAsesoriaModal ? 'Contrato / documento del servicio en PDF (opcional)' : 'Póliza en PDF (opcional)'}</label><input type="file" id="mPolizaPDF" accept="application/pdf" style="width:100%;">
       ${(!editing.id && !esAsesoriaModal) ? `<button type="button" class="btn btn-ghost btn-sm" id="mLeerPDFIA" style="margin-top:6px;" title="La IA lee el PDF y llena el formulario">🤖 Llenar el formulario con este PDF</button>` : ''}
-      <div id="mPolizaPDFInfo" style="font-size:12px;color:var(--ink-soft);margin-top:4px;">${v.polizaPDFNombre ? `📄 ${v.polizaPDFNombre} — <a href="#" id="mPolizaPDFLink">ver / descargar</a> · <a href="#" id="mPolizaPDFQuitar">quitar</a>` : 'Sin archivo adjunto.'}</div>
+      ${v.pdfPendiente ? `<div class="pill pill-red" style="margin-top:4px;white-space:normal;">⚠ PDF pendiente: ${escHTML(v.pdfPendiente)}. Vuelve a adjuntarlo.</div>` : ''}<div id="mPolizaPDFInfo" style="font-size:12px;color:var(--ink-soft);margin-top:4px;">${v.polizaPDFNombre ? `📄 ${v.polizaPDFNombre} — <a href="#" id="mPolizaPDFLink">ver / descargar</a> · <a href="#" id="mPolizaPDFQuitar">quitar</a>` : 'Sin archivo adjunto.'}</div>
       <div class="hint">Máx. ${LIMITE_ARCHIVO_MB} MB por archivo. Si pesa más, el sistema intenta comprimirlo automáticamente al seleccionarlo.</div>
     </div>
-    <div class="field"><label>Detalle del servicio (opcional)</label><input type="text" id="mDetalleServicio" style="width:100%;" value="${v.detalleServicio||''}" placeholder="Ej. Declaración anual + planilla, o descripción específica del servicio"></div>
+    <div class="field"><label>Detalle del servicio (opcional)</label><input type="text" id="mDetalleServicio" style="width:100%;" value="${escHTML(v.detalleServicio||'')}" placeholder="Ej. Declaración anual + planilla, o descripción específica del servicio"></div>
 
     <div class="divider"></div>
     <div class="panel-title">Beneficios entregados al cliente (opcional)</div>
@@ -9895,7 +9968,7 @@ function modalVenta(){
         const b = (v.beneficios||[]).find(x=>x.tipo===t.id) || {};
         const marcado = (v.beneficios||[]).some(x=>x.tipo===t.id);
         return `<div class="field-row mBenefFila" data-benef-fila="${t.id}" style="align-items:flex-end;${marcado?'':'display:none;'}margin-top:4px;">
-          <div class="field"><label>Costo para FG (${t.label})</label><input type="number" step="0.01" min="0" class="mBenefMonto" data-benef="${t.id}" style="width:100%;" value="${b.monto||''}" placeholder="Ej. 45.00"></div>
+          <div class="field"><label>Costo para FG (${t.label})</label><input type="number" step="0.01" min="0" class="mBenefMonto" data-benef="${t.id}" style="width:100%;" value="${escHTML(b.monto||'')}" placeholder="Ej. 45.00"></div>
           <div class="field"><label>Moneda</label><select class="mBenefMoneda" data-benef="${t.id}" style="width:100%;"><option value="PEN" ${b.moneda!=='USD'?'selected':''}>Soles (S/)</option><option value="USD" ${b.moneda==='USD'?'selected':''}>Dólares (US$)</option></select></div>
         </div>`;
       }).join('')}
@@ -9904,6 +9977,20 @@ function modalVenta(){
     <div class="divider" id="mDividerVehiculo" style="${esProdVehicular(v.tipoProducto)?'':'display:none;'}"></div>
     <div id="mBloqueVehiculoCompleto" style="${esProdVehicular(v.tipoProducto)?'':'display:none;'}">
     <div class="panel-title">Datos del vehículo</div>
+    <div class="field"><label style="display:flex;align-items:center;gap:6px;font-weight:600;"><input type="checkbox" id="mEsFlota" ${v.flota?'checked':''}> Póliza de flota: varios vehículos de la empresa bajo una sola póliza (hasta ${MAX_VEHICULOS_FLOTA})</label></div>
+    <div id="mVehFlota" style="${v.flota?'':'display:none;'}">
+      <p class="modal-hint" style="margin-top:-4px;">Un vehículo por fila. La placa es obligatoria. La suma asegurada total de la póliza se calcula sola.</p>
+      <datalist id="mFlotaMarcas">${(state.marcasVehiculo||[]).map(m=>`<option value="${escHTML(m)}">`).join('')}</datalist>
+      <div style="overflow-x:auto;"><table style="font-size:12.5px;"><thead><tr><th>#</th><th>Placa *</th><th>Marca</th><th>Modelo</th><th>Año</th><th>Serie / VIN</th><th>Uso</th><th>Suma aseg.</th><th></th></tr></thead>
+        <tbody id="mFlotaFilas">${(v.flota && Array.isArray(v.vehiculos) && v.vehiculos.length ? v.vehiculos : [{},{}]).map(filaFlotaHTML).join('')}</tbody></table></div>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0 4px;"><button type="button" class="btn btn-sm" id="mFlotaAgregar">+ Agregar vehículo</button><span class="hint" id="mFlotaResumen"></span></div>
+      <details style="margin:4px 0 10px;"><summary class="hint" style="cursor:pointer;">📋 Pegar la lista desde Excel</summary>
+        <p class="modal-hint">Copia las filas de tu Excel con las columnas en este orden: Placa · Marca · Modelo · Año · Serie · Uso · Suma asegurada. Pégalas aquí y presiona "Cargar".</p>
+        <textarea id="mFlotaPegar" style="width:100%;min-height:70px;" placeholder="ABC123	Toyota	Hilux	2022	8AJ...	comercial	95000"></textarea>
+        <button type="button" class="btn btn-sm" id="mFlotaPegarBtn">Cargar vehículos</button>
+      </details>
+    </div>
+    <div id="mVehUnico" style="${v.flota?'display:none;':''}">
     <div class="field-row" style="align-items:flex-end;">
       <div class="field"><label>Marca</label><select id="mVehMarca" style="width:100%;"><option value="">Seleccionar…</option>${state.marcasVehiculo.slice().sort((a,b)=>a.localeCompare(b,'es',{sensitivity:'base'})).map(m=>`<option value="${m}" ${v.vehMarca===m?'selected':''}>${m}</option>`).join('')}</select></div>
       <div class="field" style="flex:0;"><button type="button" class="btn btn-ghost btn-sm" id="mNuevaMarcaVeh" style="white-space:nowrap;">+ Agregar marca</button></div>
@@ -9912,10 +9999,10 @@ function modalVenta(){
       <div class="field"><label>Año</label><select id="mVehAnio" style="width:100%;"><option value="">Seleccionar…</option>${Array.from({length:2030-1990+1},(_,i)=>2030-i).map(a=>`<option value="${a}" ${String(v.vehAnio)===String(a)?'selected':''}>${a}</option>`).join('')}</select></div>
     </div>
     <div class="field-row">
-      <div class="field"><label>Placa</label><input type="text" id="mVehPlaca" style="width:100%;" value="${v.vehPlaca||''}"></div>
-      <div class="field"><label>Serie</label><input type="text" id="mVehSerie" style="width:100%;" value="${v.vehSerie||''}"></div>
-      <div class="field"><label>Motor</label><input type="text" id="mVehMotor" style="width:100%;" value="${v.vehMotor||''}"></div>
-      <div class="field"><label>Color</label><input type="text" id="mVehColor" style="width:100%;" value="${v.vehColor||''}"></div>
+      <div class="field"><label>Placa</label><input type="text" id="mVehPlaca" style="width:100%;" value="${escHTML(v.vehPlaca||'')}"></div>
+      <div class="field"><label>Serie</label><input type="text" id="mVehSerie" style="width:100%;" value="${escHTML(v.vehSerie||'')}"></div>
+      <div class="field"><label>Motor</label><input type="text" id="mVehMotor" style="width:100%;" value="${escHTML(v.vehMotor||'')}"></div>
+      <div class="field"><label>Color</label><input type="text" id="mVehColor" style="width:100%;" value="${escHTML(v.vehColor||'')}"></div>
     </div>
     <div class="field-row">
       <div class="field"><label>Uso</label><select id="mVehUso" style="width:100%;">
@@ -9925,8 +10012,9 @@ function modalVenta(){
         <option value="taxi" ${v.vehUso==='taxi'?'selected':''}>Taxi / Transporte</option>
         <option value="carga" ${v.vehUso==='carga'?'selected':''}>Carga pesada</option>
       </select></div>
-      <div class="field"><label>N° de asientos</label><input type="number" id="mVehAsientos" style="width:100%;" value="${v.vehAsientos||''}" placeholder="Ej. 5"></div>
-      <div class="field"><label>Suma asegurada</label><input type="number" step="0.01" id="mVehSumaAsegurada" style="width:100%;" value="${v.vehSumaAsegurada||''}" placeholder="Monto"></div>
+      <div class="field"><label>N° de asientos</label><input type="number" id="mVehAsientos" style="width:100%;" value="${escHTML(v.vehAsientos||'')}" placeholder="Ej. 5"></div>
+      <div class="field"><label>Suma asegurada</label><input type="number" step="0.01" id="mVehSumaAsegurada" style="width:100%;" value="${escHTML(v.vehSumaAsegurada||'')}" placeholder="Monto"></div>
+    </div>
     </div>
     <div class="field"><label style="display:flex;align-items:center;gap:6px;font-weight:400;"><input type="checkbox" id="mVehEndosado" ${v.vehEndosado?'checked':''}> Vehículo endosado (banco / fondo colectivo)</label></div>
     <div class="field-row" id="mFilaVehEndosado" style="align-items:flex-end;${v.vehEndosado?'':'display:none;'}">
@@ -9935,7 +10023,7 @@ function modalVenta(){
         ${state.entidadesEndosatarias.map(e=>`<option value="${e}" ${v.vehEntidadEndosataria===e?'selected':''}>${e}</option>`).join('')}
       </select></div>
       <div class="field" style="flex:0;"><button type="button" class="btn btn-ghost btn-sm" id="mNuevaEntidadEndosataria" style="white-space:nowrap;">+ Agregar</button></div>
-      <div class="field" id="mFilaVehOtraEntidad" style="${v.vehEntidadEndosataria==='Otro banco / entidad'?'':'display:none;'}"><label>Nombre de la entidad</label><input type="text" id="mVehOtraEntidad" style="width:100%;" value="${v.vehOtraEntidad||''}" placeholder="Escribe el nombre"></div>
+      <div class="field" id="mFilaVehOtraEntidad" style="${v.vehEntidadEndosataria==='Otro banco / entidad'?'':'display:none;'}"><label>Nombre de la entidad</label><input type="text" id="mVehOtraEntidad" style="width:100%;" value="${escHTML(v.vehOtraEntidad||'')}" placeholder="Escribe el nombre"></div>
     </div>
     <div class="field"><label style="display:flex;align-items:center;gap:6px;font-weight:400;"><input type="checkbox" id="mVehGPS" ${v.vehGPS?'checked':''}> El vehículo cuenta con GPS instalado</label></div>
     </div>
@@ -9946,8 +10034,8 @@ function modalVenta(){
     <div class="hint">Independiente de si el SOAT fue regalado o no — para llevar el vencimiento de TODOS tus clientes vehiculares.</div>
     <div class="field"><label style="display:flex;align-items:center;gap:6px;font-weight:400;"><input type="checkbox" id="mTieneSoat" ${v.tieneSoat?'checked':''}> Registrar la vigencia del SOAT de este cliente</label></div>
     <div class="field-row" id="mFilaSoat" style="${v.tieneSoat?'':'display:none;'}">
-      <div class="field"><label>Inicio de vigencia SOAT</label><input type="date" id="mSoatInicio" style="width:100%;" value="${v.soatVigenciaInicio||''}"></div>
-      <div class="field"><label>Fin de vigencia SOAT</label><input type="date" id="mSoatFin" style="width:100%;" value="${v.soatVigenciaFin||''}"></div>
+      <div class="field"><label>Inicio de vigencia SOAT</label><input type="date" id="mSoatInicio" style="width:100%;" value="${escHTML(v.soatVigenciaInicio||'')}"></div>
+      <div class="field"><label>Fin de vigencia SOAT</label><input type="date" id="mSoatFin" style="width:100%;" value="${escHTML(v.soatVigenciaFin||'')}"></div>
       <div class="field"><label>Aseguradora del SOAT</label><select id="mSoatAseguradora" style="width:100%;"><option value="">Misma que la póliza</option>${(state.aseguradoras||[]).map(a=>`<option value="${a}" ${v.soatAseguradora===a?'selected':''}>${a}</option>`).join('')}</select></div>
     </div>
     </div>
@@ -9956,22 +10044,22 @@ function modalVenta(){
 
     <div id="mBloqueEndoso" style="${v.tipoVenta==='endoso'?'':'display:none;'}">
       <div class="field-row">
-        <div class="field" style="max-width:180px;"><label>N° de endoso</label><input type="text" id="mEndosoNumero" style="width:100%;" value="${v.endosoNumero||''}" placeholder="Ej. 3"></div>
-        <div class="field" style="flex:1;"><label>¿Qué se incluye o cambia?</label><input type="text" id="mEndosoDescripcion" style="width:100%;" value="${(v.endosoDescripcion||'').replace(/"/g,'&quot;')}" placeholder="Ej. Inclusión de vehículo placa ABC123"></div>
+        <div class="field" style="max-width:180px;"><label>N° de endoso</label><input type="text" id="mEndosoNumero" style="width:100%;" value="${escHTML(v.endosoNumero||'')}" placeholder="Ej. 3"></div>
+        <div class="field" style="flex:1;"><label>¿Qué se incluye o cambia?</label><input type="text" id="mEndosoDescripcion" style="width:100%;" value="${escHTML(v.endosoDescripcion)}" placeholder="Ej. Inclusión de vehículo placa ABC123"></div>
       </div>
       <div class="hint">La prima y la comisión que registres son solo las del endoso. El endoso no tiene vencimiento propio: vence con su póliza.</div>
     </div>
     <div class="panel-title">4 · 5. Fechas y moneda</div>
     <div class="field-row">
-      <div class="field"><label>Fecha de emisión</label><input type="date" id="mFecha" style="width:100%;" value="${v.fechaVenta||''}"></div>
+      <div class="field"><label>Fecha de emisión</label><input type="date" id="mFecha" style="width:100%;" value="${escHTML(v.fechaVenta||'')}"></div>
       <div class="field"><label>Moneda</label><select id="mMoneda" style="width:100%;" ${bitDeModal==='oncologicos'?'disabled':''}>
         <option value="PEN" ${v.moneda!=='USD'?'selected':''}>Soles (S/)</option>
         ${bitDeModal==='oncologicos' ? '' : `<option value="USD" ${v.moneda==='USD'?'selected':''}>Dólares (US$)</option>`}
       </select></div>
     </div>
     <div class="field-row" id="mFieldsVigencia">
-      <div class="field"><label>${v.tipoVenta==='endoso'?'Rige desde':'Inicio de vigencia'}</label><input type="date" id="mVigenciaInicio" style="width:100%;" value="${v.vigenciaInicio||''}"></div>
-      <div class="field" id="mCampoVigenciaFin" style="${v.tipoVenta==='endoso'?'display:none;':''}"><label>Fin de vigencia (anualizada)</label><input type="date" id="mVigenciaFin" style="width:100%;" value="${v.vigenciaFin||''}"></div>
+      <div class="field"><label>${v.tipoVenta==='endoso'?'Rige desde':'Inicio de vigencia'}</label><input type="date" id="mVigenciaInicio" style="width:100%;" value="${escHTML(v.vigenciaInicio||'')}"></div>
+      <div class="field" id="mCampoVigenciaFin" style="${v.tipoVenta==='endoso'?'display:none;':''}"><label>Fin de vigencia (anualizada)</label><input type="date" id="mVigenciaFin" style="width:100%;" value="${escHTML(v.vigenciaFin||'')}"></div>
     </div>
     <div id="mRequisitosEmision" data-req="${String(JSON.stringify(v.requisitos||{})).replace(/"/g,'&quot;')}"></div>
     </div>
@@ -9984,7 +10072,7 @@ function modalVenta(){
         <option value="fijo" ${v.modoComisionAseguradora==='fijo'?'selected':''}>Monto fijo (mismo monto de la venta)</option>
       </select></div>
       <div class="field-row" id="mFilaPctAseguradora" style="${esAsesoriaModal?'display:none;':''}">
-        <div class="field"><label>Prima bruta</label><input type="number" step="0.01" id="mPrimaBruta" style="width:100%;" value="${v.primaBruta||''}" placeholder="Monto con impuestos"></div>
+        <div class="field"><label>Prima bruta</label><input type="number" step="0.01" id="mPrimaBruta" style="width:100%;" value="${escHTML(v.primaBruta||'')}" placeholder="Monto con impuestos"></div>
         <div class="field" style="${esEjecutivaSesion()?'display:none;':''}"><label>% comisión de la aseguradora (0.1% – 70%)</label><input type="number" step="0.01" min="0.1" max="70" id="mPctAseguradora" style="width:100%;" value="${pctAseguradoraMostrar}" placeholder="Ej. 18" ${esAsesorSesion()?'disabled':''}></div>
       </div>
       ${esEjecutivaSesion() && !esAsesoriaModal ? `<div class="hint" style="margin:-4px 0 10px;">💡 La comisión se calculará sola según la tarifa configurada para esta aseguradora y producto.</div>` : ''}
@@ -9992,7 +10080,7 @@ function modalVenta(){
       <div class="field" id="mFilaComisionFijaSeguro" style="display:none;"><label>${esAsesoriaModal ? 'Comisiones FG 100% (misma moneda de la venta) — no hay aseguradora ni Alta Corredores de por medio' : 'Monto de comisión de la empresa (100%) — misma moneda de la venta'}</label>${esOncosaludModal ? `<select id="mComisionAseguradoraFija" style="width:100%;" ${esAsesorSesion()?'disabled':''}>
         <option value="">Seleccionar monto…</option>
         ${[50,100,150,200,250,300,350,400].map(m=>`<option value="${m}" ${Number(v.comisionTotal)===m && v.modoComisionAseguradora==='fijo'?'selected':''}>S/ ${m}</option>`).join('')}
-      </select>` : `<input type="number" step="0.01" min="0" id="mComisionAseguradoraFija" style="width:100%;" value="${v.comisionTotal && v.modoComisionAseguradora==='fijo' ? v.comisionTotal : ''}" placeholder="Monto" ${esAsesorSesion()?'disabled':''}>`}</div>
+      </select>` : `<input type="number" step="0.01" min="0" id="mComisionAseguradoraFija" style="width:100%;" value="${escHTML(v.comisionTotal && v.modoComisionAseguradora==='fijo' ? v.comisionTotal : '')}" placeholder="Monto" ${esAsesorSesion()?'disabled':''}>`}</div>
       <div class="field" style="${(esAsesoriaModal||esEjecutivaSesion())?'display:none;':''}"><label>% Comisión FG sobre el total — Alta Corredores cobra el 100%</label><select id="mPctFG" style="width:100%;" ${esAsesorSesion()?'disabled':''}>
         <option value="50" ${pctFGMostrar===50?'selected':''}>50%</option>
         <option value="60" ${pctFGMostrar===60?'selected':''}>60%</option>
@@ -10006,9 +10094,9 @@ function modalVenta(){
       </div>
     </div>
     <div id="mBloqueFijo" style="${modoSeguro?'display:none;':''}">
-      <div class="field"><label>Prima total con IGV (Prima bruta)</label><input type="number" step="0.01" min="0" id="mPrimaBrutaFijo" style="width:100%;" value="${v.primaBruta||''}" placeholder="Monto con impuestos"></div>
+      <div class="field"><label>Prima total con IGV (Prima bruta)</label><input type="number" step="0.01" min="0" id="mPrimaBrutaFijo" style="width:100%;" value="${escHTML(v.primaBruta||'')}" placeholder="Monto con impuestos"></div>
       ${v.primaAnteriorRenovacion ? `<div id="mComparacionRenovacionFijo" class="hint" style="margin:-4px 0 8px;"></div>` : ''}
-      <div class="field"><label>Comisión de la aseguradora (monto fijo, desde S/ 10)</label><input type="number" step="0.01" min="10" id="mComisionTotal" style="width:100%;" value="${v.comisionTotal}" placeholder="Monto" ${esAsesorSesion()?'disabled':''}></div>
+      <div class="field"><label>Comisión de la aseguradora (monto fijo, desde S/ 10)</label><input type="number" step="0.01" min="10" id="mComisionTotal" style="width:100%;" value="${escHTML(v.comisionTotal)}" placeholder="Monto" ${esAsesorSesion()?'disabled':''}></div>
     </div>
 
     <div class="divider"></div>
@@ -10020,7 +10108,7 @@ function modalVenta(){
         <option value="fijo" ${v.tipoComisionAsesor==='fijo'?'selected':''}>Monto fijo (misma moneda de la venta)</option>
         <option value="ninguna" ${v.tipoComisionAsesor==='ninguna'?'selected':''}>Sin comisión a asesor</option>
       </select></div>
-      <div class="field"><label id="mValorLabel">Valor</label><input type="number" step="0.01" min="1" max="100" id="mValorComAsesor" style="width:100%;" value="${v.valorComisionAsesor}" ${esAsesorSesion()?'disabled':''}></div>
+      <div class="field"><label id="mValorLabel">Valor</label><input type="number" step="0.01" min="1" max="100" id="mValorComAsesor" style="width:100%;" value="${escHTML(v.valorComisionAsesor)}" ${esAsesorSesion()?'disabled':''}></div>
     </div>
     <div id="mComisionAsesorBox" style="background:var(--primary-soft);border:1px solid var(--border);border-radius:8px;padding:12px 14px;margin-top:8px;">
       <div style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;">Comisión para el asesor</div>
@@ -10033,8 +10121,8 @@ function modalVenta(){
     <div class="mtab-panel hidden" data-mtab-panel="pago">
     <div class="panel-title" style="margin-top:0;">8. Prima</div>
     <div class="field-row">
-      <div class="field"><label>Prima Total (con IGV)</label><input type="number" step="0.01" min="0" id="mPrimaTotalPago" style="width:100%;" value="${v.primaBruta||''}" placeholder="Monto con impuestos"></div>
-      <div class="field"><label>Prima Neta (Prima Total ÷ ${FACTOR_PRIMA_NETA})</label><input type="text" id="mPrimaNetaPagoDisplay" style="width:100%;background:var(--surface-2, #f4f4f4);" readonly value="${v.primaBruta ? fmtMonedaVal(calcPrimaNeta(v.primaBruta), v.moneda) : '—'}"></div>
+      <div class="field"><label>Prima Total (con IGV)</label><input type="number" step="0.01" min="0" id="mPrimaTotalPago" style="width:100%;" value="${escHTML(v.primaBruta||'')}" placeholder="Monto con impuestos"></div>
+      <div class="field"><label>Prima Neta (Prima Total ÷ ${FACTOR_PRIMA_NETA})</label><input type="text" id="mPrimaNetaPagoDisplay" style="width:100%;background:var(--surface-2, #f4f4f4);" readonly value="${escHTML(v.primaBruta ? fmtMonedaVal(calcPrimaNeta(v.primaBruta), v.moneda) : '—')}"></div>
     </div>
     <div class="divider"></div>
     <div class="panel-title">9. Forma de pago de la póliza</div>
@@ -10046,11 +10134,11 @@ function modalVenta(){
       </select></div>
       <div class="field" id="mFilaCantidadCuotas" style="${(v.formaPago==='cupones'||v.formaPago==='debito_automatico')?'':'display:none;'}">
         <label>Cantidad de cuotas</label>
-        <input type="number" step="1" min="1" id="mCantidadCuotas" style="width:100%;" value="${v.cantidadCuotas||(v.formaPago==='debito_automatico'?12:'')}" placeholder="Ej. 6">
+        <input type="number" step="1" min="1" id="mCantidadCuotas" style="width:100%;" value="${escHTML(v.cantidadCuotas||(v.formaPago==='debito_automatico'?12:''))}" placeholder="Ej. 6">
       </div>
     </div>
     <div class="field-row" id="mFilaSeguimientoCuotas" style="${(v.formaPago==='cupones'||v.formaPago==='debito_automatico')?'':'display:none;'}">
-      <div class="field"><label>Próxima fecha de vencimiento de cuota</label><input type="date" id="mProximaCuotaFecha" style="width:100%;" value="${v.proximaCuotaFecha||''}"></div>
+      <div class="field"><label>Próxima fecha de vencimiento de cuota</label><input type="date" id="mProximaCuotaFecha" style="width:100%;" value="${escHTML(v.proximaCuotaFecha||'')}"></div>
       <div class="field"><label>Estado de las cuotas</label><select id="mCuotasAlDia" style="width:100%;">
         <option value="si" ${v.cuotasAlDia!==false?'selected':''}>Al día</option>
         <option value="no" ${v.cuotasAlDia===false?'selected':''}>Atrasada(s)</option>
@@ -10060,7 +10148,7 @@ function modalVenta(){
       <div class="divider"></div>
       <div class="panel-title">Cronograma de cuotas</div>
       <div class="field-row" style="align-items:flex-end;">
-        <div class="field"><label>Fecha de la 1ª cuota</label><input type="date" id="mCronoFechaInicio" style="width:100%;" value="${(v.cronogramaCuotas&&v.cronogramaCuotas[0]&&v.cronogramaCuotas[0].fecha)||v.proximaCuotaFecha||todayISO()}"></div>
+        <div class="field"><label>Fecha de la 1ª cuota</label><input type="date" id="mCronoFechaInicio" style="width:100%;" value="${escHTML((v.cronogramaCuotas&&v.cronogramaCuotas[0]&&v.cronogramaCuotas[0].fecha)||v.proximaCuotaFecha||todayISO())}"></div>
         <div class="field"><button type="button" class="btn btn-ghost btn-sm" id="mGenerarCronograma">Generar cronograma</button></div>
       </div>
       <div class="hint">Se reparte el monto total entre la cantidad de cuotas indicada arriba, con vencimientos mensuales a partir de la fecha elegida. Puedes marcar cada cuota como pagada.</div>
@@ -10072,7 +10160,7 @@ function modalVenta(){
     <div class="field-row">
       <div class="field"><label>Estado de la venta</label><select id="mEstadoVenta" style="width:100%;"><option value="emitida" ${v.estadoVenta==='emitida'?'selected':''}>Emitida</option><option value="anulada" ${v.estadoVenta==='anulada'?'selected':''}>Anulada</option></select></div>
       <div class="field"><label>Estado de pago al asesor</label><select id="mEstadoPago" style="width:100%;"><option value="pendiente" ${v.estadoComision==='pendiente'?'selected':''}>Pendiente</option><option value="pagada" ${v.estadoComision==='pagada'?'selected':''}>Pagada</option></select></div>
-      <div class="field" id="mFilaFechaPagoComision" style="${v.estadoComision==='pagada'?'':'display:none;'}"><label>Fecha de pago de la comisión</label><input type="date" id="mFechaPagoComision" style="width:100%;" value="${v.fechaPagoComision||''}"></div>
+      <div class="field" id="mFilaFechaPagoComision" style="${v.estadoComision==='pagada'?'':'display:none;'}"><label>Fecha de pago de la comisión</label><input type="date" id="mFechaPagoComision" style="width:100%;" value="${escHTML(v.fechaPagoComision||'')}"></div>
     </div>
     <div id="mBloqueAnulacion" style="${v.estadoVenta==='anulada'?'':'display:none;'}background:var(--danger-bg,rgba(200,60,60,0.08));border:1px solid var(--danger,#c33);border-radius:8px;padding:10px;margin-bottom:10px;">
       <div class="panel-title" style="margin-top:0;">Recuperación de cartera</div>
@@ -10083,7 +10171,7 @@ function modalVenta(){
           <option value="bien_vendido" ${v.motivoAnulacion==='bien_vendido'?'selected':''}>Cliente vendió el bien / ya no aplica</option>
           <option value="otro" ${v.motivoAnulacion==='otro'?'selected':''}>Otro</option>
         </select></div>
-        <div class="field" id="mFilaOtroMotivo" style="${v.motivoAnulacion==='otro'?'':'display:none;'}"><label>Especificar motivo</label><input type="text" id="mOtroMotivoAnulacion" style="width:100%;" value="${v.otroMotivoAnulacion||''}"></div>
+        <div class="field" id="mFilaOtroMotivo" style="${v.motivoAnulacion==='otro'?'':'display:none;'}"><label>Especificar motivo</label><input type="text" id="mOtroMotivoAnulacion" style="width:100%;" value="${escHTML(v.otroMotivoAnulacion||'')}"></div>
       </div>
       <div class="field-row">
         <div class="field"><label>Etapa de recuperación</label><select id="mEtapaRecuperacion" style="width:100%;">
@@ -10093,10 +10181,10 @@ function modalVenta(){
           <option value="recuperada" ${v.etapaRecuperacion==='recuperada'?'selected':''}>Recuperada</option>
           <option value="perdida" ${v.etapaRecuperacion==='perdida'?'selected':''}>Perdida definitivamente</option>
         </select></div>
-        <div class="field"><label>Fecha de anulación</label><input type="date" id="mFechaAnulacion" style="width:100%;" value="${v.fechaAnulacion||todayISO()}"></div>
+        <div class="field"><label>Fecha de anulación</label><input type="date" id="mFechaAnulacion" style="width:100%;" value="${escHTML(v.fechaAnulacion||todayISO())}"></div>
       </div>
     </div>
-    <div class="field"><label>Notas</label><textarea id="mNotas" style="width:100%;min-height:56px;">${v.notas||''}</textarea></div>
+    <div class="field"><label>Notas</label><textarea id="mNotas" style="width:100%;min-height:56px;">${escHTML(v.notas)}</textarea></div>
     </div>
     <div class="modal-actions">
       ${editing.id && !esEjecutivaSesion() ? `<button class="btn btn-danger-ghost" id="mDelete">Eliminar venta</button>` : ''}
@@ -10111,12 +10199,12 @@ function modalAsesor(){
   const tieneAcceso = !!(a.usuario && a.passwordHash);
   return `<div class="modal-backdrop"><div class="modal">
     <h2>${editing.id?'Editar asesor':'Registrar asesor'}</h2>
-    <div class="field"><label>Nombre completo</label><input type="text" id="mNombre" style="width:100%;" value="${a.nombre||''}"></div>
-    <div class="field-row"><div class="field"><label>Teléfono</label><input type="text" id="mTelefono" style="width:100%;" value="${a.telefono||''}"></div><div class="field"><label>Email</label><input type="text" id="mEmail" style="width:100%;" value="${a.email||''}"></div></div>
+    <div class="field"><label>Nombre completo</label><input type="text" id="mNombre" style="width:100%;" value="${escHTML(a.nombre||'')}"></div>
+    <div class="field-row"><div class="field"><label>Teléfono</label><input type="text" id="mTelefono" style="width:100%;" value="${escHTML(a.telefono||'')}"></div><div class="field"><label>Email</label><input type="text" id="mEmail" style="width:100%;" value="${escHTML(a.email||'')}"></div></div>
     <div class="divider"></div>
     <div class="panel-title" style="margin-top:0;">Acceso al sistema</div>
     <p class="modal-hint">${tieneAcceso ? 'Este asesor ya tiene acceso. Puede iniciar sesión y registrar sus propias ventas — solo verá sus datos.' : 'Crea un usuario y contraseña para que este asesor pueda iniciar sesión y registrar sus propias ventas.'}</p>
-    <div class="field"><label>Usuario de acceso (correo)</label><input type="text" id="mUsuario" style="width:100%;" value="${a.usuario||''}" placeholder="correo@ejemplo.com"></div>
+    <div class="field"><label>Usuario de acceso (correo)</label><input type="text" id="mUsuario" style="width:100%;" value="${escHTML(a.usuario||'')}" placeholder="correo@ejemplo.com"></div>
     <div class="field"><label>${tieneAcceso ? 'Nueva contraseña (dejar en blanco para no cambiarla)' : 'Contraseña de acceso'}</label><input type="password" id="mClaveAsesor" style="width:100%;" placeholder="••••••••"></div>
     ${tieneAcceso ? `<label style="display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink-soft);margin-top:4px;"><input type="checkbox" id="mAccesoActivo" ${a.accesoActivo===false?'':'checked'}> Acceso habilitado</label>` : ''}
     <div class="modal-actions">${editing.id ? `<button class="btn btn-danger-ghost" id="mDelete">Eliminar asesor</button>` : ''}<button class="btn" id="mCancel">Cancelar</button><button class="btn btn-primary" id="mSave">Guardar</button></div>
@@ -10128,8 +10216,8 @@ function modalEjecutiva(){
   return `<div class="modal-backdrop"><div class="modal">
     <h2>${editing.id?'Editar ejecutiva de cuenta':'Nueva ejecutiva de cuenta'}</h2>
     <p class="modal-hint">Tiene acceso a todas las bitácoras, igual que tú — pero no puede descargar nada en Excel ni PDF, salvo el reporte de Siniestros si lo activas abajo. Solo puede ingresar y editar información.</p>
-    <div class="field"><label>Nombre completo</label><input type="text" id="mNombreEjecutiva" style="width:100%;" value="${e.nombre||''}"></div>
-    <div class="field"><label>Usuario de acceso (correo)</label><input type="text" id="mUsuarioEjecutiva" style="width:100%;" value="${e.usuario||''}" placeholder="correo@ejemplo.com"></div>
+    <div class="field"><label>Nombre completo</label><input type="text" id="mNombreEjecutiva" style="width:100%;" value="${escHTML(e.nombre||'')}"></div>
+    <div class="field"><label>Usuario de acceso (correo)</label><input type="text" id="mUsuarioEjecutiva" style="width:100%;" value="${escHTML(e.usuario||'')}" placeholder="correo@ejemplo.com"></div>
     <div class="field"><label>${tieneClave ? 'Nueva contraseña (dejar en blanco para no cambiarla)' : 'Contraseña de acceso'}</label><input type="password" id="mClaveEjecutiva" style="width:100%;" placeholder="••••••••"></div>
     ${editing.id ? `<label style="display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink-soft);margin-top:4px;"><input type="checkbox" id="mEjecutivaActiva" ${e.activo===false?'':'checked'}> Acceso habilitado</label>` : ''}
     <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink-soft);margin-top:4px;"><input type="checkbox" id="mEjecutivaDescargaSiniestros" ${e.descargaSiniestros!==false?'checked':''}> Puede descargar el reporte Excel de Siniestros</label>
@@ -10143,36 +10231,36 @@ function modalCliente(){
   return `<div class="modal-backdrop"><div class="modal">
     <h2>${editing.id?'Editar cliente':'Registrar cliente'}</h2>
     <p class="modal-hint">Datos del contratante / asegurado. Los datos de producto, póliza y vehículo se registran en Venta de Seguros.</p>
-    <div class="field"><label>Nombre / Razón social</label><input type="text" id="mNombre" style="width:100%;" value="${c.nombre||''}"></div>
+    <div class="field"><label>Nombre / Razón social</label><input type="text" id="mNombre" style="width:100%;" value="${escHTML(c.nombre||'')}"></div>
     <div class="field-row">
       <div class="field" style="max-width:140px;"><label>Tipo de documento</label><select id="mTipoDocumento" style="width:100%;">
         <option value="DNI" ${(c.tipoDocumento||'DNI')==='DNI'?'selected':''}>DNI</option>
         <option value="RUC" ${c.tipoDocumento==='RUC'?'selected':''}>RUC</option>
         <option value="CE" ${c.tipoDocumento==='CE'?'selected':''}>Carnet de Extranjería</option>
       </select></div>
-      <div class="field" style="flex:1;"><label>N° de documento *</label><input type="text" id="mDocumento" style="width:100%;" value="${c.documento||''}" placeholder="Obligatorio"></div>
+      <div class="field" style="flex:1;"><label>N° de documento *</label><input type="text" id="mDocumento" style="width:100%;" value="${escHTML(c.documento||'')}" placeholder="Obligatorio"></div>
     </div>
     <div class="field-row">
-      <div class="field"><label>Celular 1</label><input type="text" id="mCelular1" style="width:100%;" value="${c.celular1||c.telefono||''}"></div>
-      <div class="field"><label>Celular 2</label><input type="text" id="mCelular2" style="width:100%;" value="${c.celular2||''}"></div>
+      <div class="field"><label>Celular 1</label><input type="text" id="mCelular1" style="width:100%;" value="${escHTML(c.celular1||c.telefono||'')}"></div>
+      <div class="field"><label>Celular 2</label><input type="text" id="mCelular2" style="width:100%;" value="${escHTML(c.celular2||'')}"></div>
     </div>
     <div class="field-row">
-      <div class="field"><label>Correo 1</label><input type="text" id="mEmail" style="width:100%;" value="${c.email||''}"></div>
-      <div class="field"><label>Correo 2</label><input type="text" id="mEmail2" style="width:100%;" value="${c.email2||''}"></div>
+      <div class="field"><label>Correo 1</label><input type="text" id="mEmail" style="width:100%;" value="${escHTML(c.email||'')}"></div>
+      <div class="field"><label>Correo 2</label><input type="text" id="mEmail2" style="width:100%;" value="${escHTML(c.email2||'')}"></div>
     </div>
-    <div class="field"><label>Dirección / domicilio</label><input type="text" id="mDireccion" style="width:100%;" value="${c.direccion||''}"></div>
+    <div class="field"><label>Dirección / domicilio</label><input type="text" id="mDireccion" style="width:100%;" value="${escHTML(c.direccion||'')}"></div>
     <div class="field"><label>Ciudad</label><select id="mCiudad" style="width:100%;"><option value="">Seleccionar…</option>${CIUDADES_PERU.map(ciu=>`<option value="${ciu}" ${c.ciudad===ciu?'selected':''}>${ciu}</option>`).join('')}</select></div>
-    <div class="field"><label>Persona de contacto (si es empresa)</label><input type="text" id="mPersonaContacto" style="width:100%;" value="${c.personaContacto||''}" placeholder="Nombre y cargo del contacto"></div>
-    <div class="field"><label>Fecha de nacimiento</label><input type="date" id="mFechaNacimiento" style="width:100%;" value="${c.fechaNacimiento||''}"></div>
+    <div class="field"><label>Persona de contacto (si es empresa)</label><input type="text" id="mPersonaContacto" style="width:100%;" value="${escHTML(c.personaContacto||'')}" placeholder="Nombre y cargo del contacto"></div>
+    <div class="field"><label>Fecha de nacimiento</label><input type="date" id="mFechaNacimiento" style="width:100%;" value="${escHTML(c.fechaNacimiento||'')}"></div>
 
     <div class="divider"></div>
     <div class="panel-title" style="margin-top:0;">Seguimiento de venta</div>
-    <div class="field"><label>Estado de contacto</label><select id="mEstadoContacto" style="width:100%;">${ESTADOS_CONTACTO.map(e=>`<option value="${e.id}" ${(c.estadoContacto||'nuevo')===e.id?'selected':''}>${e.label}</option>`).join('')}</select></div>
+    <div class="field"><label>Estado de contacto</label><select id="mEstadoContacto" style="width:100%;">${ESTADOS_CONTACTO.map(e=>`<option value="${escHTML(e.id)}" ${(c.estadoContacto||'nuevo')===e.id?'selected':''}>${e.label}</option>`).join('')}</select></div>
     <div class="field"><label>Origen del prospecto</label><select id="mOrigenProspecto" style="width:100%;">${ORIGENES_PROSPECTO.map(o=>`<option value="${o.id}" ${(c.origenProspecto||'')===o.id?'selected':''}>${o.label}</option>`).join('')}</select></div>
-    <div class="field"><label>Próximo contacto (opcional)</label><input type="date" id="mProximoContacto" style="width:100%;" value="${c.proximoContactoFecha||''}"></div>
-    ${esAsesorSesion() ? '' : `<div class="field"><label>Asesor asignado (dueño de esta cartera)</label><select id="mAsesorAsignado" style="width:100%;"><option value="">Tu cartera (Administrador)</option>${state.asesores.map(a=>`<option value="${a.id}" ${(c.asesorAsignado||'')===a.id?'selected':''}>${a.nombre}</option>`).join('')}</select></div>`}
+    <div class="field"><label>Próximo contacto (opcional)</label><input type="date" id="mProximoContacto" style="width:100%;" value="${escHTML(c.proximoContactoFecha||'')}"></div>
+    ${esAsesorSesion() ? '' : `<div class="field"><label>Asesor asignado (dueño de esta cartera)</label><select id="mAsesorAsignado" style="width:100%;"><option value="">Tu cartera (Administrador)</option>${state.asesores.map(a=>`<option value="${escHTML(a.id)}" ${(c.asesorAsignado||'')===a.id?'selected':''}>${a.nombre}</option>`).join('')}</select></div>`}
     <div class="field"><label>Etiquetas</label><div style="display:flex;gap:10px;flex-wrap:wrap;">${ETIQUETAS_CLIENTE.map(t=>`<label style="display:flex;align-items:center;gap:5px;font-weight:400;font-size:13px;"><input type="checkbox" class="mEtiqueta" value="${t.id}" ${(c.etiquetas||[]).includes(t.id)?'checked':''}> ${t.label}</label>`).join('')}</div></div>
-    <div class="field"><label>Observaciones (OBS)</label><textarea id="mDatosAdicionales" style="width:100%;min-height:60px;" placeholder="Cualquier otra información relevante del cliente">${c.datosAdicionales||''}</textarea></div>
+    <div class="field"><label>Observaciones (OBS)</label><textarea id="mDatosAdicionales" style="width:100%;min-height:60px;" placeholder="Cualquier otra información relevante del cliente">${escHTML(c.datosAdicionales)}</textarea></div>
 
     <div class="modal-actions">${editing.id && !esEjecutivaSesion() ? `<button class="btn btn-danger-ghost" id="mDelete">Eliminar cliente</button>` : ''}<button class="btn" id="mCancel">Cancelar</button><button class="btn btn-primary" id="mSave">Guardar</button></div>
   </div></div>`;
@@ -10536,6 +10624,47 @@ function wireModal(){
     }
     const bloqueVehiculoCompleto = document.getElementById('mBloqueVehiculoCompleto');
     const dividerVehiculo = document.getElementById('mDividerVehiculo');
+    // ---- Flota vehicular ----
+    const chkFlota = document.getElementById('mEsFlota');
+    if(chkFlota){
+      const cuerpo = document.getElementById('mFlotaFilas');
+      const resumenFlota = () => {
+        const filas = cuerpo.querySelectorAll('.fl-fila');
+        filas.forEach((tr,i)=>{ tr.querySelector('.fl-num').textContent = i+1; });
+        const lista = leerFilasFlota(); const total = lista.reduce((a,x)=>a+(x.suma||0),0);
+        document.getElementById('mFlotaResumen').textContent = `${lista.length} vehículo(s)${total ? ' · suma asegurada total ' + total.toLocaleString('es-PE',{minimumFractionDigits:2, maximumFractionDigits:2}) : ''}${filas.length>=MAX_VEHICULOS_FLOTA ? ` · máximo ${MAX_VEHICULOS_FLOTA}` : ''}`;
+        document.getElementById('mFlotaAgregar').disabled = filas.length>=MAX_VEHICULOS_FLOTA;
+      };
+      const conectarFilas = () => {
+        cuerpo.querySelectorAll('.fl-quitar').forEach(b=> b.onclick = ()=>{ b.closest('tr').remove(); if(!cuerpo.querySelector('.fl-fila')) cuerpo.insertAdjacentHTML('beforeend', filaFlotaHTML()); conectarFilas(); });
+        cuerpo.querySelectorAll('input,select').forEach(el=> el.oninput = el.onchange = resumenFlota);
+        resumenFlota();
+      };
+      chkFlota.onchange = () => {
+        document.getElementById('mVehFlota').style.display = chkFlota.checked ? '' : 'none';
+        document.getElementById('mVehUnico').style.display = chkFlota.checked ? 'none' : '';
+      };
+      document.getElementById('mFlotaAgregar').onclick = () => {
+        if(cuerpo.querySelectorAll('.fl-fila').length>=MAX_VEHICULOS_FLOTA) return;
+        cuerpo.insertAdjacentHTML('beforeend', filaFlotaHTML()); conectarFilas();
+        const ult = cuerpo.querySelector('.fl-fila:last-child .fl-placa'); if(ult) ult.focus();
+      };
+      document.getElementById('mFlotaPegarBtn').onclick = () => {
+        const txt = document.getElementById('mFlotaPegar').value;
+        const usoDe = u => { const t = String(u||'').toLowerCase(); const m = USOS_VEHICULO.find(([id,l])=> t===id || t===l.toLowerCase() || (t && l.toLowerCase().startsWith(t))); return m ? m[0] : ''; };
+        const nuevas = txt.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).map(l=>{
+          const c = l.split(l.includes('\t') ? '\t' : /[;,]/).map(x=>x.trim());
+          return { placa:c[0]||'', marca:c[1]||'', modelo:c[2]||'', anio:(c[3]||'').slice(0,4), serie:c[4]||'', uso:usoDe(c[5]), suma: parseFloat(String(c[6]||'').replace(/[^\d.]/g,''))||'' };
+        }).filter(x=> x.placa && !/^placa$/i.test(x.placa));
+        if(!nuevas.length){ alert('No se encontró ninguna fila con placa. Copia las filas desde Excel (Placa, Marca, Modelo, Año, Serie, Uso, Suma).'); return; }
+        const actuales = leerFilasFlota();
+        if(actuales.length + nuevas.length > MAX_VEHICULOS_FLOTA){ alert(`Son ${actuales.length + nuevas.length} vehículos en total y el máximo por póliza es ${MAX_VEHICULOS_FLOTA}.`); return; }
+        cuerpo.innerHTML = actuales.concat(nuevas).map(filaFlotaHTML).join('');
+        document.getElementById('mFlotaPegar').value = '';
+        conectarFilas();
+      };
+      conectarFilas();
+    }
     if(prodSel && bloqueSoatCompleto){
       prodSel.addEventListener('change', () => {
         const mostrarSoat = prodSel.value==='seguros_vehiculares';
@@ -10841,9 +10970,25 @@ function wireModal(){
         fechaAnulacion: document.getElementById('mEstadoVenta').value==='anulada' ? (document.getElementById('mFechaAnulacion').value || todayISO()) : '',
         notas: document.getElementById('mNotas').value,
       };
+      // ---- Póliza de flota: lista de vehículos ----
+      const ventaPrevFlota = editing.id ? state.ventas.find(x=>x.id===editing.id) : null;
+      const chkFlotaG = document.getElementById('mEsFlota');
+      if(esProdVehicular(tipoProductoSel) && chkFlotaG && chkFlotaG.checked){
+        const vehs = leerFilasFlota();
+        const sinPlaca = vehs.findIndex(x=>!x.placa);
+        const errFlota = !vehs.length ? 'Agrega al menos un vehículo a la flota (pestaña "Datos de la póliza").'
+          : vehs.length > MAX_VEHICULOS_FLOTA ? `La flota tiene ${vehs.length} vehículos y el máximo por póliza es ${MAX_VEHICULOS_FLOTA}.`
+          : sinPlaca>=0 ? `Falta la placa del vehículo N° ${sinPlaca+1} de la flota.`
+          : (()=>{ const vistos = new Set(); const rep = vehs.find(x=>{ const r = vistos.has(x.placa); vistos.add(x.placa); return r; }); return rep ? `La placa ${rep.placa} está repetida en la flota.` : ''; })();
+        if(errFlota){ irAPestanaModal('poliza'); mostrarErrorModal(errFlota); return; }
+        Object.assign(data, { flota: true, vehiculos: vehs, vehPlaca: vehs[0].placa, vehMarca: vehs[0].marca, vehModelo: vehs[0].modelo, vehAnio: vehs[0].anio, vehSerie: vehs[0].serie, vehMotor: '', vehColor: '', vehAsientos: '', vehUso: vehs[0].uso,
+          vehSumaAsegurada: Math.round(vehs.reduce((a,x)=>a+(x.suma||0),0)*100)/100 });
+      } else if(ventaPrevFlota && ventaPrevFlota.flota){ data.flota = false; data.vehiculos = []; }
       if(!data.clienteId){ irAPestanaModal('personales'); const elBuscar=document.getElementById('mClienteBuscar'); if(elBuscar) elBuscar.style.borderColor='var(--danger)'; mostrarErrorModal('Falta seleccionar el Cliente (pestaña "Datos personales").'); return; }
       if(esSeguro(tipoProductoSel) && !data.aseguradora){ irAPestanaModal('poliza'); document.getElementById('mAseguradora').style.borderColor='var(--danger)'; mostrarErrorModal('Falta seleccionar la Aseguradora (pestaña "Datos de la póliza").'); return; }
       if(esSeguro(tipoProductoSel) && !data.primaBruta){ irAPestanaModal('pago'); const el=document.getElementById('mPrimaTotalPago'); if(el) el.style.borderColor='var(--danger)'; mostrarErrorModal('Falta ingresar la Prima Total (pestaña "Primas y Forma de Pago").'); return; }
+      if(data.vigenciaInicio && data.vigenciaFin && data.vigenciaFin <= data.vigenciaInicio){ irAPestanaModal('poliza'); const el=document.getElementById('mVigenciaFin'); if(el) el.style.borderColor='var(--danger)'; mostrarErrorModal(`El fin de vigencia (${fmtDate(data.vigenciaFin)}) debe ser posterior al inicio (${fmtDate(data.vigenciaInicio)}). Revisa las fechas (pestaña "Datos de la póliza").`); return; }
+      if(data.soatVigenciaInicio && data.soatVigenciaFin && data.soatVigenciaFin <= data.soatVigenciaInicio){ irAPestanaModal('poliza'); const el=document.getElementById('mSoatFin'); if(el) el.style.borderColor='var(--danger)'; mostrarErrorModal(`El fin de vigencia del SOAT (${fmtDate(data.soatVigenciaFin)}) debe ser posterior a su inicio (${fmtDate(data.soatVigenciaInicio)}).`); return; }
       const requiereComisionAhora = modoComisionAseguradora==='fijo' || editing.calculoComision;
       if(requiereComisionAhora && (!data.comisionTotal || data.comisionTotal<=0)){ irAPestanaModal('comisiones'); mostrarErrorModal('Falta ingresar un monto de Comisión válido, mayor a 0 (pestaña "Comisiones").'); return; }
       if(data.numeroPoliza){
@@ -10858,7 +11003,7 @@ function wireModal(){
       // PDF de la póliza: se sube recién aquí, cuando el formulario ya pasó las validaciones
       const ventaExistentePDF = editing.id ? state.ventas.find(x=>x.id===editing.id) : null;
       let pdfAnteriorPorBorrar = null, errorPDF = '';
-      if(pendingPolizaPDF===null){ data.polizaPDFNombre=''; data.polizaPDFId=''; if(ventaExistentePDF && ventaExistentePDF.polizaPDFId) pdfAnteriorPorBorrar = ventaExistentePDF.polizaPDFId; }
+      if(pendingPolizaPDF===null){ data.polizaPDFNombre=''; data.polizaPDFId=''; data.pdfPendiente=''; if(ventaExistentePDF && ventaExistentePDF.polizaPDFId) pdfAnteriorPorBorrar = ventaExistentePDF.polizaPDFId; }
       else if(pendingPolizaPDF){
         saveBtn.disabled = true; saveBtn.textContent = 'Comprobando la nube…';
         try{
@@ -10867,16 +11012,20 @@ function wireModal(){
           });
           data.polizaPDFNombre = pendingPolizaPDF.name;
           data.polizaPDFId = nuevoId;
+          data.pdfPendiente = '';
           if(ventaExistentePDF && ventaExistentePDF.polizaPDFId) pdfAnteriorPorBorrar = ventaExistentePDF.polizaPDFId;
-        }catch(err){ errorPDF = err.message; }
+        }catch(err){ errorPDF = err.message; data.pdfPendiente = `${pendingPolizaPDF.name} (no se subió el ${fmtDate(todayISO())})`; }
         saveBtn.textContent = 'Guardar'; saveBtn.disabled = false;
       }
       if(pdfAnteriorPorBorrar) eliminarArchivoFirebase(pdfAnteriorPorBorrar);
-      if(errorPDF) setTimeout(()=>alert('Los datos de la póliza se guardaron, pero el PDF NO se subió:\n\n' + errorPDF), 50);
+      if(errorPDF) setTimeout(()=>alert('Los datos de la póliza se guardaron, pero el PDF NO se subió:\n\n' + errorPDF + '\n\nLa venta quedó marcada como "PDF pendiente" para que lo vuelvas a adjuntar.'), 50);
+      let cambiosVenta = '';
       if(editing.id){
         const existing = state.ventas.find(v=>v.id===editing.id);
+        const antesVenta = JSON.parse(JSON.stringify(existing));
         if(data.estadoComision==='pagada' && existing.estadoComision!=='pagada') data.fechaPagoComision = todayISO();
         if(data.estadoComision==='pendiente') data.fechaPagoComision = '';
+        cambiosVenta = describirCambios(antesVenta, data);
         Object.assign(existing, data);
       } else {
         data.id = uid(); data.folio = ++state.folioVenta;
@@ -10896,7 +11045,7 @@ function wireModal(){
       }
       const cliAud = state.clientes.find(c=>c.id===data.clienteId);
       const ventaGuardadaAud = state.ventas.find(v=>v.id===(editing.id||data.id));
-      registrarAuditoria(editing.id?'editar':'crear', 'venta', editing.id||data.id, `Venta ${ventaGuardadaAud?folioV(ventaGuardadaAud.folio):''} — ${cliAud?cliAud.nombre:''}`);
+      registrarAuditoria(editing.id?'editar':'crear', 'venta', editing.id||data.id, `Venta ${ventaGuardadaAud?folioV(ventaGuardadaAud.folio):''} — ${cliAud?cliAud.nombre:''}${editing.id ? (cambiosVenta ? ' — Cambios: '+cambiosVenta : ' — sin cambios en los datos') : ''}`);
       if(tasaPendiente) alert('Venta guardada correctamente. Nota: esta combinación de aseguradora y producto todavía no tiene una tarifa de comisión configurada, así que quedó marcada "pendiente de tasa" para que el administrador la complete.');
     }
     if(editing.type==='asesor'){
@@ -10959,6 +11108,21 @@ function wireModal(){
         datosAdicionales: document.getElementById('mDatosAdicionales').value.trim(),
       };
       if(!data.nombre){ alert('Escribe el nombre del cliente.'); return; }
+      // ---- Correo y celular con formato válido ----
+      const CORREO_OK = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+      for(const [campo, etiqueta] of [['email','Correo 1'],['email2','Correo 2']]){
+        data[campo] = (data[campo]||'').replace(/\s+/g,'').toLowerCase();
+        if(data[campo] && !CORREO_OK.test(data[campo])){ alert(`El ${etiqueta} "${data[campo]}" no tiene un formato válido (ejemplo: nombre@empresa.com). Corrígelo o déjalo vacío.`); return; }
+      }
+      const celularesRaros = [];
+      ['celular1','celular2'].forEach(campo=>{
+        const crudo = String(data[campo]||'').trim(); if(!crudo) return;
+        const dig = crudo.replace(/[\s\-().]/g,'');
+        const m = dig.match(/^(?:\+?51)?(9\d{8})$/);
+        if(m) data[campo] = m[1]; // se guarda limpio: 9 dígitos
+        else celularesRaros.push(`${campo==='celular1'?'Celular 1':'Celular 2'}: ${crudo}`);
+      });
+      if(celularesRaros.length && !confirm(`Este número no parece un celular peruano (9 dígitos que empiezan con 9):\n\n${celularesRaros.join('\n')}\n\nSi es un fijo o un número del extranjero, acepta para guardarlo igual. Si no, cancela y corrígelo.`)) return;
       // ---- Documento obligatorio, con formato válido y único ----
       data.documento = normDocumento(data.documento);
       const errDoc = validarDocumento(data.tipoDocumento, data.documento);
@@ -10971,9 +11135,10 @@ function wireModal(){
         if(!confirm(`Ya existe${duplicados.length>1?'n':''} ${duplicados.length} cliente(s) con el mismo documento o un nombre muy parecido:\n\n${lista}\n\n¿Seguro que quieres guardar esto como un cliente nuevo/distinto?`)) return;
         editing.duplicadoConfirmado = true;
       }
-      if(editing.id){ Object.assign(state.clientes.find(c=>c.id===editing.id), data); }
+      let cambiosCliente = '';
+      if(editing.id){ const cliExistente = state.clientes.find(c=>c.id===editing.id); cambiosCliente = describirCambios(cliExistente, data); Object.assign(cliExistente, data); }
       else{ data.id = uid(); state.clientes.push(data); }
-      registrarAuditoria(editing.id?'editar':'crear', 'cliente', editing.id||data.id, `Cliente: ${data.nombre}`);
+      registrarAuditoria(editing.id?'editar':'crear', 'cliente', editing.id||data.id, `Cliente: ${data.nombre}${editing.id ? (cambiosCliente ? ' — Cambios: '+cambiosCliente : ' — sin cambios en los datos') : ''}`);
       if(editing.returnTo==='venta'){ const newId = editing.id || data.id; editing = { type:'venta', id: editing.ventaEditId||null, productoFijo: editing.productoFijo, preselectClienteId: newId }; render(); return; }
     }
     if(editing.type==='metas'){
