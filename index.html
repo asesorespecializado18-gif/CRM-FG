@@ -1923,7 +1923,7 @@ function wireCommon(){
          (c.email && normalizarTxt(c.email).includes(texto)) || (c.personaContacto && normalizarTxt(c.personaContacto).includes(texto)))
       ).slice(0,6);
       const ventasMatch = misVentas(state.ventas).filter(v=> !esEndoso(v) &&
-        (tieneCompacto(v.numeroPoliza, v.vehPlaca) || folioV(v.folio).toLowerCase().includes(texto))
+        (tieneCompacto(v.numeroPoliza, v.vehPlaca, ...placasDeVenta(v)) || folioV(v.folio).toLowerCase().includes(texto))
       ).sort((a,b)=> semaforoPoliza(a).orden - semaforoPoliza(b).orden).slice(0,8);
       const vigentesDe = c => state.ventas.filter(v=> v.clienteId===c.id && ventaSeguroActiva(v) && !esEndoso(v) && v.vigenciaFin && daysUntil(v.vigenciaFin)>=0).length;
       if(clientesMatch.length===0 && ventasMatch.length===0){
@@ -3401,7 +3401,7 @@ function viewVentas(){
               <td class="folio">${folioV(v.folio)}</td>
               <td>${cli?cli.nombre:'—'}</td>
               <td>${v.aseguradora||'—'}${v.numeroPoliza ? `<div class="hint">Póliza: ${v.numeroPoliza}</div>` : ''}</td>
-              <td>${prodLabel(v.tipoProducto)}</td>
+              <td>${prodLabel(v.tipoProducto)}${pillFlota(v)}</td>
               <td>${ase?ase.nombre:'<span class="pill pill-gray">Directa</span>'}</td>
               <td><span class="pill ${v.canalVenta==='alta_corredores'?'pill-gold':'pill-gray'}">${v.canalVenta==='alta_corredores'?'Alta Corredores':'Directo'}</span></td>
               <td><span class="pill ${claseTipoVenta(v.tipoVenta)}">${etiquetaTipoVenta(v.tipoVenta)}</span>${esEndoso(v) && v.endosoNumero ? `<div class="hint">N° ${v.endosoNumero}</div>` : ''}</td>
@@ -8941,7 +8941,7 @@ function viewFichaCliente(id){
             <td><span class="folio">${esc(v.numeroPoliza||'—')}</span><div class="hint">${folioV(v.folio)}${ends.length?` · ＋${ends.length} endoso(s)`:''}</div></td>
             <td>${esc(prodLabel(v.tipoProducto))}</td>
             <td>${esc(v.aseguradora||'—')}</td>
-            <td>${v.vehPlaca ? `<b class="num" style="border:1.5px solid var(--ink);border-radius:4px;padding:0 5px;">${esc(v.vehPlaca)}</b>` : pideplaca ? '<span class="pill pill-red">Falta placa</span>' : '<span class="hint">—</span>'}${vehiculo?`<div class="hint">${esc(vehiculo)}</div>`:''}</td>
+            <td>${v.vehPlaca ? `<b class="num" style="border:1.5px solid var(--ink);border-radius:4px;padding:0 5px;">${esc(v.vehPlaca)}</b>${pillFlota(v)}` : pideplaca ? '<span class="pill pill-red">Falta placa</span>' : '<span class="hint">—</span>'}${vehiculo?`<div class="hint">${esc(vehiculo)}</div>`:''}</td>
             <td class="num" style="text-align:right;white-space:nowrap;">${prima?fmtMonedaVal(prima, v.moneda):'—'}${primaAproximada(v)?'<div><span class="pill pill-gray" title="Prima estimada desde el reporte de Alta: pon la prima real del PDF">≈ aprox.</span></div>':''}</td>
             <td style="white-space:nowrap;">${v.vigenciaInicio?fmtDate(v.vigenciaInicio)+' → ':''}${v.vigenciaFin?fmtDate(v.vigenciaFin):'—'}<div class="hint">${v.formaPago==='contado'?'Contado':v.formaPago==='cupones'?'Cupones':v.formaPago==='debito_automatico'?'Débito automático':''}</div></td>
             <td>${v.polizaPDFId ? `<a href="#" data-ver-pdf-poliza="${v.id}" title="${esc(v.polizaPDFNombre||'')}">📄 Ver</a>${v.pdfPendiente ? ' <span class="pill pill-red" title="El último PDF no se pudo subir">⚠ PDF pendiente</span>' : ''}` : v.pdfPendiente ? `<span class="pill pill-red" title="${esc(v.pdfPendiente)}">⚠ PDF pendiente</span>` : '<span class="hint">Sin PDF</span>'}</td>
@@ -9775,6 +9775,37 @@ function elegirPDFYRegistrar(boton, base){
 }
 // Escapa texto para ponerlo dentro de un value="..." o un <textarea>: así un nombre con comillas o < no rompe el formulario.
 function escHTML(t){ return String(t??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+// ---- Pólizas de flota vehicular: varios vehículos (hasta 15) bajo una sola póliza ----
+const MAX_VEHICULOS_FLOTA = 15;
+const USOS_VEHICULO = [['particular','Particular'],['comercial','Comercial'],['taxi','Taxi / Transporte'],['carga','Carga pesada']];
+function placasDeVenta(v){ return v && v.flota && Array.isArray(v.vehiculos) && v.vehiculos.length ? v.vehiculos.map(x=>x.placa).filter(Boolean) : (v && v.vehPlaca ? [v.vehPlaca] : []); }
+function pillFlota(v){ return v && v.flota ? ` <span class="pill pill-gray" title="${escHTML(placasDeVenta(v).join(', '))}">🚚 Flota · ${(v.vehiculos||[]).length} veh.</span>` : ''; }
+function filaFlotaHTML(x){
+  x = x || {};
+  const anios = Array.from({length:2030-1990+1},(_,i)=>2030-i);
+  return `<tr class="fl-fila">
+    <td class="fl-num hint"></td>
+    <td><input type="text" class="fl-placa" value="${escHTML(x.placa||'')}" style="width:90px;text-transform:uppercase;" placeholder="ABC123"></td>
+    <td><input type="text" class="fl-marca" list="mFlotaMarcas" value="${escHTML(x.marca||'')}" style="width:110px;"></td>
+    <td><input type="text" class="fl-modelo" value="${escHTML(x.modelo||'')}" style="width:120px;"></td>
+    <td><select class="fl-anio"><option value=""></option>${anios.map(a=>`<option value="${a}" ${String(x.anio)===String(a)?'selected':''}>${a}</option>`).join('')}</select></td>
+    <td><input type="text" class="fl-serie" value="${escHTML(x.serie||'')}" style="width:150px;" placeholder="Serie / VIN"></td>
+    <td><select class="fl-uso"><option value=""></option>${USOS_VEHICULO.map(([id,l])=>`<option value="${id}" ${x.uso===id?'selected':''}>${l}</option>`).join('')}</select></td>
+    <td><input type="number" step="0.01" min="0" class="fl-suma" value="${escHTML(x.suma||'')}" style="width:100px;"></td>
+    <td><button type="button" class="btn btn-ghost btn-sm fl-quitar" title="Quitar este vehículo">✕</button></td>
+  </tr>`;
+}
+function leerFilasFlota(){
+  return Array.from(document.querySelectorAll('#mFlotaFilas .fl-fila')).map(tr=>({
+    placa: tr.querySelector('.fl-placa').value.trim().toUpperCase().replace(/[\s-]/g,''),
+    marca: tr.querySelector('.fl-marca').value.trim(),
+    modelo: tr.querySelector('.fl-modelo').value.trim(),
+    anio: tr.querySelector('.fl-anio').value,
+    serie: tr.querySelector('.fl-serie').value.trim().toUpperCase(),
+    uso: tr.querySelector('.fl-uso').value,
+    suma: parseFloat(tr.querySelector('.fl-suma').value)||0,
+  })).filter(x=> x.placa || x.marca || x.modelo || x.serie || x.suma);
+}
 // Historial con valor anterior → nuevo: describe qué campos cambiaron al editar una venta o un cliente.
 const ETIQUETAS_CAMBIO = {
   clienteId:'Cliente', asesorId:'Asesor', aseguradora:'Aseguradora', numeroPoliza:'N° de póliza', tipoProducto:'Producto', tipoVenta:'Tipo de venta', canalVenta:'Canal de venta',
@@ -9782,7 +9813,7 @@ const ETIQUETAS_CAMBIO = {
   porcentajeFG:'% comisión FG', tipoComisionAsesor:'Tipo de comisión asesor', valorComisionAsesor:'Comisión asesor', estadoComision:'Pago al asesor', fechaPagoComision:'Fecha de pago de comisión',
   fechaVenta:'Fecha de emisión', vigenciaInicio:'Inicio de vigencia', vigenciaFin:'Fin de vigencia', formaPago:'Forma de pago', cantidadCuotas:'Cuotas', proximaCuotaFecha:'Próxima cuota',
   estadoVenta:'Estado de la venta', motivoAnulacion:'Motivo de anulación', fechaAnulacion:'Fecha de anulación', vehPlaca:'Placa', vehSumaAsegurada:'Suma asegurada', notas:'Notas',
-  polizaPDFNombre:'PDF de la póliza', endosoNumero:'N° de endoso',
+  polizaPDFNombre:'PDF de la póliza', endosoNumero:'N° de endoso', flota:'Póliza de flota', vehiculos:'Vehículos de la flota',
   nombre:'Nombre', tipoDocumento:'Tipo de documento', documento:'Documento', celular1:'Celular 1', celular2:'Celular 2', email:'Correo 1', email2:'Correo 2', direccion:'Dirección',
   ciudad:'Ciudad', personaContacto:'Persona de contacto', fechaNacimiento:'Fecha de nacimiento', estadoContacto:'Estado de contacto', origenProspecto:'Origen', proximoContactoFecha:'Próximo contacto',
   asesorAsignado:'Asesor asignado', etiquetas:'Etiquetas', datosAdicionales:'Observaciones'
@@ -9792,6 +9823,8 @@ function textoValorCambio(k, val){
   if(val===undefined || val===null || val==='' || (Array.isArray(val) && !val.length)) return '(vacío)';
   if(k==='clienteId'){ const c = state.clientes.find(x=>x.id===val); return c ? c.nombre : val; }
   if(k==='asesorId' || k==='asesorAsignado'){ const a = (state.asesores||[]).find(x=>x.id===val); return a ? a.nombre : val; }
+  if(k==='vehiculos' && Array.isArray(val)) return `${val.length} vehículo(s): ${val.map(x=>x.placa||'s/placa').join(', ')}`.slice(0,120);
+  if(typeof val==='boolean') return val ? 'Sí' : 'No';
   if(Array.isArray(val)) return val.join(', ');
   if(typeof val==='object') return '(modificado)';
   if(typeof val==='number') return String(Math.round(val*100)/100);
@@ -9944,6 +9977,20 @@ function modalVenta(){
     <div class="divider" id="mDividerVehiculo" style="${esProdVehicular(v.tipoProducto)?'':'display:none;'}"></div>
     <div id="mBloqueVehiculoCompleto" style="${esProdVehicular(v.tipoProducto)?'':'display:none;'}">
     <div class="panel-title">Datos del vehículo</div>
+    <div class="field"><label style="display:flex;align-items:center;gap:6px;font-weight:600;"><input type="checkbox" id="mEsFlota" ${v.flota?'checked':''}> Póliza de flota: varios vehículos de la empresa bajo una sola póliza (hasta ${MAX_VEHICULOS_FLOTA})</label></div>
+    <div id="mVehFlota" style="${v.flota?'':'display:none;'}">
+      <p class="modal-hint" style="margin-top:-4px;">Un vehículo por fila. La placa es obligatoria. La suma asegurada total de la póliza se calcula sola.</p>
+      <datalist id="mFlotaMarcas">${(state.marcasVehiculo||[]).map(m=>`<option value="${escHTML(m)}">`).join('')}</datalist>
+      <div style="overflow-x:auto;"><table style="font-size:12.5px;"><thead><tr><th>#</th><th>Placa *</th><th>Marca</th><th>Modelo</th><th>Año</th><th>Serie / VIN</th><th>Uso</th><th>Suma aseg.</th><th></th></tr></thead>
+        <tbody id="mFlotaFilas">${(v.flota && Array.isArray(v.vehiculos) && v.vehiculos.length ? v.vehiculos : [{},{}]).map(filaFlotaHTML).join('')}</tbody></table></div>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0 4px;"><button type="button" class="btn btn-sm" id="mFlotaAgregar">+ Agregar vehículo</button><span class="hint" id="mFlotaResumen"></span></div>
+      <details style="margin:4px 0 10px;"><summary class="hint" style="cursor:pointer;">📋 Pegar la lista desde Excel</summary>
+        <p class="modal-hint">Copia las filas de tu Excel con las columnas en este orden: Placa · Marca · Modelo · Año · Serie · Uso · Suma asegurada. Pégalas aquí y presiona "Cargar".</p>
+        <textarea id="mFlotaPegar" style="width:100%;min-height:70px;" placeholder="ABC123	Toyota	Hilux	2022	8AJ...	comercial	95000"></textarea>
+        <button type="button" class="btn btn-sm" id="mFlotaPegarBtn">Cargar vehículos</button>
+      </details>
+    </div>
+    <div id="mVehUnico" style="${v.flota?'display:none;':''}">
     <div class="field-row" style="align-items:flex-end;">
       <div class="field"><label>Marca</label><select id="mVehMarca" style="width:100%;"><option value="">Seleccionar…</option>${state.marcasVehiculo.slice().sort((a,b)=>a.localeCompare(b,'es',{sensitivity:'base'})).map(m=>`<option value="${m}" ${v.vehMarca===m?'selected':''}>${m}</option>`).join('')}</select></div>
       <div class="field" style="flex:0;"><button type="button" class="btn btn-ghost btn-sm" id="mNuevaMarcaVeh" style="white-space:nowrap;">+ Agregar marca</button></div>
@@ -9967,6 +10014,7 @@ function modalVenta(){
       </select></div>
       <div class="field"><label>N° de asientos</label><input type="number" id="mVehAsientos" style="width:100%;" value="${escHTML(v.vehAsientos||'')}" placeholder="Ej. 5"></div>
       <div class="field"><label>Suma asegurada</label><input type="number" step="0.01" id="mVehSumaAsegurada" style="width:100%;" value="${escHTML(v.vehSumaAsegurada||'')}" placeholder="Monto"></div>
+    </div>
     </div>
     <div class="field"><label style="display:flex;align-items:center;gap:6px;font-weight:400;"><input type="checkbox" id="mVehEndosado" ${v.vehEndosado?'checked':''}> Vehículo endosado (banco / fondo colectivo)</label></div>
     <div class="field-row" id="mFilaVehEndosado" style="align-items:flex-end;${v.vehEndosado?'':'display:none;'}">
@@ -10576,6 +10624,47 @@ function wireModal(){
     }
     const bloqueVehiculoCompleto = document.getElementById('mBloqueVehiculoCompleto');
     const dividerVehiculo = document.getElementById('mDividerVehiculo');
+    // ---- Flota vehicular ----
+    const chkFlota = document.getElementById('mEsFlota');
+    if(chkFlota){
+      const cuerpo = document.getElementById('mFlotaFilas');
+      const resumenFlota = () => {
+        const filas = cuerpo.querySelectorAll('.fl-fila');
+        filas.forEach((tr,i)=>{ tr.querySelector('.fl-num').textContent = i+1; });
+        const lista = leerFilasFlota(); const total = lista.reduce((a,x)=>a+(x.suma||0),0);
+        document.getElementById('mFlotaResumen').textContent = `${lista.length} vehículo(s)${total ? ' · suma asegurada total ' + total.toLocaleString('es-PE',{minimumFractionDigits:2, maximumFractionDigits:2}) : ''}${filas.length>=MAX_VEHICULOS_FLOTA ? ` · máximo ${MAX_VEHICULOS_FLOTA}` : ''}`;
+        document.getElementById('mFlotaAgregar').disabled = filas.length>=MAX_VEHICULOS_FLOTA;
+      };
+      const conectarFilas = () => {
+        cuerpo.querySelectorAll('.fl-quitar').forEach(b=> b.onclick = ()=>{ b.closest('tr').remove(); if(!cuerpo.querySelector('.fl-fila')) cuerpo.insertAdjacentHTML('beforeend', filaFlotaHTML()); conectarFilas(); });
+        cuerpo.querySelectorAll('input,select').forEach(el=> el.oninput = el.onchange = resumenFlota);
+        resumenFlota();
+      };
+      chkFlota.onchange = () => {
+        document.getElementById('mVehFlota').style.display = chkFlota.checked ? '' : 'none';
+        document.getElementById('mVehUnico').style.display = chkFlota.checked ? 'none' : '';
+      };
+      document.getElementById('mFlotaAgregar').onclick = () => {
+        if(cuerpo.querySelectorAll('.fl-fila').length>=MAX_VEHICULOS_FLOTA) return;
+        cuerpo.insertAdjacentHTML('beforeend', filaFlotaHTML()); conectarFilas();
+        const ult = cuerpo.querySelector('.fl-fila:last-child .fl-placa'); if(ult) ult.focus();
+      };
+      document.getElementById('mFlotaPegarBtn').onclick = () => {
+        const txt = document.getElementById('mFlotaPegar').value;
+        const usoDe = u => { const t = String(u||'').toLowerCase(); const m = USOS_VEHICULO.find(([id,l])=> t===id || t===l.toLowerCase() || (t && l.toLowerCase().startsWith(t))); return m ? m[0] : ''; };
+        const nuevas = txt.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).map(l=>{
+          const c = l.split(l.includes('\t') ? '\t' : /[;,]/).map(x=>x.trim());
+          return { placa:c[0]||'', marca:c[1]||'', modelo:c[2]||'', anio:(c[3]||'').slice(0,4), serie:c[4]||'', uso:usoDe(c[5]), suma: parseFloat(String(c[6]||'').replace(/[^\d.]/g,''))||'' };
+        }).filter(x=> x.placa && !/^placa$/i.test(x.placa));
+        if(!nuevas.length){ alert('No se encontró ninguna fila con placa. Copia las filas desde Excel (Placa, Marca, Modelo, Año, Serie, Uso, Suma).'); return; }
+        const actuales = leerFilasFlota();
+        if(actuales.length + nuevas.length > MAX_VEHICULOS_FLOTA){ alert(`Son ${actuales.length + nuevas.length} vehículos en total y el máximo por póliza es ${MAX_VEHICULOS_FLOTA}.`); return; }
+        cuerpo.innerHTML = actuales.concat(nuevas).map(filaFlotaHTML).join('');
+        document.getElementById('mFlotaPegar').value = '';
+        conectarFilas();
+      };
+      conectarFilas();
+    }
     if(prodSel && bloqueSoatCompleto){
       prodSel.addEventListener('change', () => {
         const mostrarSoat = prodSel.value==='seguros_vehiculares';
@@ -10881,6 +10970,20 @@ function wireModal(){
         fechaAnulacion: document.getElementById('mEstadoVenta').value==='anulada' ? (document.getElementById('mFechaAnulacion').value || todayISO()) : '',
         notas: document.getElementById('mNotas').value,
       };
+      // ---- Póliza de flota: lista de vehículos ----
+      const ventaPrevFlota = editing.id ? state.ventas.find(x=>x.id===editing.id) : null;
+      const chkFlotaG = document.getElementById('mEsFlota');
+      if(esProdVehicular(tipoProductoSel) && chkFlotaG && chkFlotaG.checked){
+        const vehs = leerFilasFlota();
+        const sinPlaca = vehs.findIndex(x=>!x.placa);
+        const errFlota = !vehs.length ? 'Agrega al menos un vehículo a la flota (pestaña "Datos de la póliza").'
+          : vehs.length > MAX_VEHICULOS_FLOTA ? `La flota tiene ${vehs.length} vehículos y el máximo por póliza es ${MAX_VEHICULOS_FLOTA}.`
+          : sinPlaca>=0 ? `Falta la placa del vehículo N° ${sinPlaca+1} de la flota.`
+          : (()=>{ const vistos = new Set(); const rep = vehs.find(x=>{ const r = vistos.has(x.placa); vistos.add(x.placa); return r; }); return rep ? `La placa ${rep.placa} está repetida en la flota.` : ''; })();
+        if(errFlota){ irAPestanaModal('poliza'); mostrarErrorModal(errFlota); return; }
+        Object.assign(data, { flota: true, vehiculos: vehs, vehPlaca: vehs[0].placa, vehMarca: vehs[0].marca, vehModelo: vehs[0].modelo, vehAnio: vehs[0].anio, vehSerie: vehs[0].serie, vehMotor: '', vehColor: '', vehAsientos: '', vehUso: vehs[0].uso,
+          vehSumaAsegurada: Math.round(vehs.reduce((a,x)=>a+(x.suma||0),0)*100)/100 });
+      } else if(ventaPrevFlota && ventaPrevFlota.flota){ data.flota = false; data.vehiculos = []; }
       if(!data.clienteId){ irAPestanaModal('personales'); const elBuscar=document.getElementById('mClienteBuscar'); if(elBuscar) elBuscar.style.borderColor='var(--danger)'; mostrarErrorModal('Falta seleccionar el Cliente (pestaña "Datos personales").'); return; }
       if(esSeguro(tipoProductoSel) && !data.aseguradora){ irAPestanaModal('poliza'); document.getElementById('mAseguradora').style.borderColor='var(--danger)'; mostrarErrorModal('Falta seleccionar la Aseguradora (pestaña "Datos de la póliza").'); return; }
       if(esSeguro(tipoProductoSel) && !data.primaBruta){ irAPestanaModal('pago'); const el=document.getElementById('mPrimaTotalPago'); if(el) el.style.borderColor='var(--danger)'; mostrarErrorModal('Falta ingresar la Prima Total (pestaña "Primas y Forma de Pago").'); return; }
