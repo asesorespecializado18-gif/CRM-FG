@@ -5153,7 +5153,7 @@ function viewCobranzas(){
               <td>${prodLabel(v.tipoProducto)}</td>
               <td>${fechaCuotaAtrasada(v)?fmtDate(fechaCuotaAtrasada(v)):'—'}${cuotasVencidasCronograma(v).length>1?` <span class="hint">(${cuotasVencidasCronograma(v).length} cuotas)</span>`:''}</td>
               <td><span class="pill ${colorPill}">${dias} días</span></td>
-              <td><button class="btn btn-ghost btn-sm" data-edit-venta="${v.id}">Editar</button>${(cli&&(cli.celular1||cli.telefono))?`<button class="btn btn-sm" data-wa-cobranza="${v.id}" style="margin-left:6px;">📲 Cobranza</button>`:''}</td>
+              <td><button class="btn btn-ghost btn-sm" data-edit-venta="${v.id}">Editar</button>${(cli&&(cli.celular1||cli.telefono))?`<button class="btn btn-sm" data-wa-cobranza="${v.id}" style="margin-left:6px;">📲 Cobranza</button>`:''}<button class="btn btn-ghost btn-sm" data-gestion-venta="${v.id}" data-gestion-area="Cobranzas" style="margin-left:6px;" title="Registrar una gestión de cobranza en la bitácora">+ Gestión</button>${ultimaGestionHTML(v.id)}</td>
             </tr>`;
           }).join('')}
         </tbody>
@@ -5162,6 +5162,8 @@ function viewCobranzas(){
   `;
 }
 function wireCobranzas(){
+  document.querySelectorAll('[data-gestion-venta]').forEach(b=> b.onclick = () => { const v = state.ventas.find(x=>x.id===b.dataset.gestionVenta); if(!v) return;
+    abrirFormGestion(null, { clienteId: v.clienteId, ventaId: v.id, aseguradora: v.aseguradora||'', numeroPoliza: v.numeroPoliza||'', tipoSeguro: v.tipoProducto||'', area: b.dataset.gestionArea||'Cobranzas' }); });
   document.querySelectorAll('[data-bucket]').forEach(el=> el.onclick = () => { filtroCobranzaDias = el.dataset.bucket; render(); });
   const fd = document.getElementById('fCobranzaDias'); if(fd) fd.onchange = e=>{ filtroCobranzaDias=e.target.value; render(); };
   const ft = document.getElementById('fCobranzaTexto'); if(ft) ft.oninput = e=>{ filtroCobranzaTexto=e.target.value; renderDiferido('cobranzas'); };
@@ -5171,6 +5173,7 @@ function wireCobranzas(){
     if(!v) return;
     const cli = state.clientes.find(c=>c.id===v.clienteId);
     window.open(linkWhatsApp(cli?(cli.celular1||cli.telefono||''):'', mensajeCobranza(v, cli)), '_blank');
+    registrarGestionRapida({ ventaId: v.id, area:'Cobranzas', accion:'WhatsApp de cobranza enviado', resultado:'Recordatorio de cuota pendiente' }); save(); render();
   });
   const btnMasivo = document.getElementById('btnEnviarRecordatoriosMasivo'); if(btnMasivo) btnMasivo.onclick = () => {
     let atrasadasM = misVentas(state.ventas).filter(v=> ventaSeguroActiva(v) && estaAtrasada(v));
@@ -5429,14 +5432,14 @@ function wireSoat(){
 // ================= PIPELINE DE PROSPECTOS =================
 let filtroPipelineTelefono = 'todos', filtroPipelineBusqueda = '', pipelineVerDescartados = false;
 function ultimoContactoCliente(c){
-  const inter = c.interacciones || [];
+  const inter = contactosDeCliente(c);
   if(inter.length===0) return null;
-  return inter.slice().sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||''))[0].fecha;
+  return inter[inter.length-1].fecha.slice(0,10);
 }
 function ultimaNotaCliente(c){
-  const inter = c.interacciones || [];
+  const inter = contactosDeCliente(c);
   if(inter.length===0) return null;
-  const ultima = inter.slice().sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||''))[0];
+  const ultima = inter[inter.length-1];
   return ultima.nota || null;
 }
 function origenLabel(id){ return (ORIGENES_PROSPECTO.find(o=>o.id===id)||{}).label || ''; }
@@ -5451,7 +5454,7 @@ function viewPipeline(){
   const inicioSemana = new Date(); inicioSemana.setDate(inicioSemana.getDate() - inicioSemana.getDay());
   const inicioSemanaISO = inicioSemana.toISOString().slice(0,10);
   const contactadosEstaSemana = new Set();
-  misClientesPipeline.forEach(c=> (c.interacciones||[]).forEach(i=>{ if((i.fecha||'')>=inicioSemanaISO) contactadosEstaSemana.add(c.id); }));
+  misClientesPipeline.forEach(c=> contactosDeCliente(c).forEach(i=>{ if(i.fecha.slice(0,10)>=inicioSemanaISO) contactadosEstaSemana.add(c.id); }));
   const metaSemanal = state.metaContactosSemanal || 20;
   const esteMes = todayISO().slice(0,7);
   const convertidosEsteMes = misClientesPipeline.filter(c=> c.estadoContacto==='cliente' && (c.fechaCambioEstado||'').slice(0,7)===esteMes).length;
@@ -5595,8 +5598,7 @@ function wirePipeline(){
     c.estadoContacto = estadoNuevo;
     c.fechaCambioEstado = todayISO();
     if(nota && nota.trim()){
-      c.interacciones = c.interacciones || [];
-      c.interacciones.push({ fecha: todayISO(), nota: nota.trim() });
+      registrarGestionRapida({ clienteId: c.id, area:'Comercial', accion: `Contacto con el cliente (pasa a "${(ESTADOS_CONTACTO.find(e=>e.id===estadoNuevo)||{}).label||estadoNuevo}")`, resultado: nota.trim() });
     }
     save();
     if(estadoNuevo==='cliente' && confirm(`"${c.nombre}" pasó a la etapa "Cliente". ¿Quieres registrar su venta ahora?`)){
@@ -5703,6 +5705,7 @@ function viewCarteraRecuperacion(){
               <td style="white-space:nowrap;">
                 <button class="btn btn-ghost btn-sm" data-edit-venta="${v.id}">Editar</button>
                 ${cli && (cli.celular1||cli.telefono) ? `<button class="btn btn-ghost btn-sm" data-wa-cartera="${v.id}" style="margin-left:6px;">📲 Contactar</button>` : ''}
+                <button class="btn btn-ghost btn-sm" data-gestion-venta="${v.id}" data-gestion-area="Recuperación" style="margin-left:6px;" title="Registrar una gestión de recuperación en la bitácora">+ Gestión</button>${ultimaGestionHTML(v.id)}
               </td>
             </tr>`;
           }).join('')}
@@ -5712,6 +5715,8 @@ function viewCarteraRecuperacion(){
   `;
 }
 function wireCarteraRecuperacion(){
+  document.querySelectorAll('[data-gestion-venta]').forEach(b=> b.onclick = () => { const v = state.ventas.find(x=>x.id===b.dataset.gestionVenta); if(!v) return;
+    abrirFormGestion(null, { clienteId: v.clienteId, ventaId: v.id, aseguradora: v.aseguradora||'', numeroPoliza: v.numeroPoliza||'', tipoSeguro: v.tipoProducto||'', area: b.dataset.gestionArea||'Cobranzas' }); });
   document.querySelectorAll('[data-edit-venta]').forEach(b=> b.onclick = () => { editing={type:'venta', id:b.dataset.editVenta}; render(); });
   const fTexto = document.getElementById('fCarteraTexto'); if(fTexto) fTexto.oninput = e=>{ filtroCarteraTexto=e.target.value; renderDiferido('cartera'); };
   const fEtapa = document.getElementById('fCarteraEtapa'); if(fEtapa) fEtapa.onchange = e=>{ filtroCarteraEtapa=e.target.value; render(); };
@@ -5724,6 +5729,7 @@ function wireCarteraRecuperacion(){
     const tel = cli.celular1||cli.telefono;
     if(!tel) return;
     window.open(linkWhatsApp(tel, `Hola ${cli.nombre}, le escribo de parte de FG Seguros. Notamos que su póliza${v.numeroPoliza?` N° ${v.numeroPoliza}`:''} quedó anulada, y nos gustaría ayudarle a reactivarla o encontrar una mejor opción. ¿Tiene un momento para conversar?`), '_blank');
+    registrarGestionRapida({ ventaId: v.id, area:'Recuperación', accion:'WhatsApp de recuperación enviado', resultado:'Contacto para reactivar la póliza anulada' }); save(); render();
   });
 }
 
@@ -5855,8 +5861,7 @@ function wireMensajesGrupo(){
     const tel = it.c.celular1 || it.c.telefono;
     if(!tel) return;
     window.open(linkWhatsApp(tel, mensajeGrupo(grupoMensajeActivo, it)), '_blank');
-    it.c.interacciones = it.c.interacciones || [];
-    it.c.interacciones.push({ fecha: todayISO(), nota: `WhatsApp enviado (${GRUPOS_MENSAJE[grupoMensajeActivo].label})` });
+    registrarGestionRapida({ clienteId: it.c.id, area:'Comercial', accion:'WhatsApp enviado', resultado: `Mensaje por grupo: ${GRUPOS_MENSAJE[grupoMensajeActivo].label}` });
     save(); render();
   });
 }
@@ -6071,7 +6076,12 @@ function modalSiniestro(){
       <div class="field"><label>Contacto del procurador</label><input type="text" id="mSinProcuradorContacto" style="width:100%;" value="${esc(s.procuradorContacto)}" placeholder="Nombre y celular o correo"></div>
     </div>
     <div class="field"><label>Checklist de documentos <span id="mSinDocsRamo" style="font-weight:400;color:var(--ink-faint);"></span></label><div id="mSinDocsChecklist" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:4px 12px;font-size:13px;"></div></div>
-    <div class="field"><label>Observación (qué pasó en la última gestión)</label><textarea id="mSinNotas" style="width:100%;min-height:60px;">${esc(s.notas)}</textarea></div>
+    <div class="field"><label>Observación (qué pasó en la última gestión)</label><textarea id="mSinNotas" style="width:100%;min-height:60px;">${esc(s.notas)}</textarea>
+      <div class="hint" style="font-size:11.5px;">Al cambiarla se guarda como una gestión nueva: las observaciones anteriores quedan en el historial.</div>
+      ${(()=>{ const hist = editing.id ? gestionesDe('siniestroId', s.id).sort((a,b)=> String(b.fecha).localeCompare(String(a.fecha))) : [];
+        if(!hist.length && !s.notaAviso) return '';
+        return `<details style="margin-top:6px;"${hist.length?' open':''}><summary class="hint" style="cursor:pointer;">📜 Historial de gestiones (${hist.length + (s.notaAviso?1:0)})</summary><div style="max-height:180px;overflow:auto;">${hist.map(g=>`<div style="border-bottom:1px solid var(--border);padding:5px 0;font-size:12.5px;"><div class="hint" style="font-size:11px;">${fmtDate(String(g.fecha).slice(0,10))} ${esc(String(g.fecha).slice(11,16))} · ${esc(g.usuario)} · ${esc(g.accion)}</div>${esc(g.resultado||'—')}</div>`).join('')}${s.notaAviso ? `<div style="padding:5px 0;font-size:12.5px;"><div class="hint" style="font-size:11px;">Aviso inicial</div>${esc(s.notaAviso)}</div>` : ''}</div></details>`; })()}
+    </div>
     <div class="field"><label>Documentos pendientes (otros o detalle)</label><input type="text" id="mSinDocs" style="width:100%;" value="${esc(s.documentosPendientes)}" placeholder="Ej. Fotos del daño, denuncia policial"></div>
     <div class="field-row">
       <div class="field" style="flex:2;"><label>Próximo paso</label><input type="text" id="mSinProximo" style="width:100%;" value="${esc(s.proximoPaso)}"></div>
@@ -6113,7 +6123,7 @@ const B360_SEM = {
   seguimiento: { label:'🟡 En seguimiento',  color:'#B8923D', orden:2 },
   resuelto:    { label:'🟢 Resuelto',        color:'#3D6B52', orden:3 },
 };
-const B360_AREAS = ['Comercial','Renovaciones','Siniestros','Cobranzas','Comisiones','SOAT','SCTR','Vida Ley','EPS'];
+const B360_AREAS = ['Comercial','Renovaciones','Siniestros','Cobranzas','Recuperación','Comisiones','SOAT','SCTR','Vida Ley','EPS'];
 const b360Peor = (a,b) => B360_SEM[a].orden <= B360_SEM[b].orden ? a : b;
 const b360SinTildes = s => String(s||'').replace(/ñ/g,'\u0001').replace(/Ñ/g,'\u0002').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\u0001/g,'ñ').replace(/\u0002/g,'Ñ');
 // Clientes: MAYÚSCULAS, sin tildes ni comas (se conserva la Ñ) y sufijos societarios estándar
@@ -6281,9 +6291,9 @@ function b360Datos(){
     const lag = s.fechaAviso && s.fechaEvento ? Math.round((new Date(s.fechaAviso) - new Date(s.fechaEvento))/86400000) : null;
     reg(av, c.responsable, c, 'Siniestros', `Aviso de siniestro a la aseguradora${s.causa ? ' – '+s.causa : ''}`,
       `Siniestro ${s.numeroSiniestro ? 'N.° '+s.numeroSiniestro+' ' : ''}registrado; ocurrido el ${fmtDate(s.fechaEvento)}${lag!==null ? `, avisado ${lag} día(s) después` : ''}`,
-      s.notas, 'Siniestro', [b360Redactar(s.notas), sinBien(s) ? `Bien asegurado: ${sinBien(s)}.` : ''].filter(Boolean).join(' '));
+      s.notaAviso!==undefined ? s.notaAviso : s.notas, 'Siniestro', [b360Redactar(s.notaAviso!==undefined ? s.notaAviso : s.notas), sinBien(s) ? `Bien asegurado: ${sinBien(s)}.` : ''].filter(Boolean).join(' '));
     const um = s.ultimoMovimiento;
-    if(um && um!==av) reg(um, c.responsable, c, 'Siniestros', 'Último movimiento del siniestro', `Estado: ${estadoSin(s).label}. ${b360Redactar(s.notas)}`.trim(), s.notas, 'Siniestro');
+    if(um && um!==av && !gestionesDe('siniestroId', s.id).length) reg(um, c.responsable, c, 'Siniestros', 'Último movimiento del siniestro', `Estado: ${estadoSin(s).label}. ${b360Redactar(s.notas)}`.trim(), s.notas, 'Siniestro');
   });
   segs.forEach(s=>{
     const c = casos.get(`SG-${s.id}`);
@@ -6296,7 +6306,8 @@ function b360Datos(){
     const cl = state.clientes.find(c=>c.id===g.clienteId);
     if(cl ? !clientePerteneceAAsesor(cl) : esAsesorSesion()) return;
     const v = g.ventaId && vPorId.get(g.ventaId);
-    const caso = (v && casos.get(folioV(v.folio))) || casoCliente(cl || { id: g.clienteId||'sin-cliente', nombre:'Sin cliente', estadoContacto:'' });
+    const sinG = g.siniestroId && sins.find(x=>x.id===g.siniestroId);
+    const caso = (sinG && casos.get(`SN-${String(sinG.folio||0).padStart(4,'0')}`)) || (g.seguimientoId && casos.get(`SG-${g.seguimientoId}`)) || (v && casos.get(folioV(v.folio))) || casoCliente(cl || { id: g.clienteId||'sin-cliente', nombre:'Sin cliente', estadoContacto:'' });
     const sem = semGestion(g, hoy);
     reg(g.fecha, b360Persona(g.usuario), caso, g.area || caso.area, b360Redactar(g.accion), b360Redactar(g.resultado) || '—',
       [g.accion, g.resultado, g.observaciones].filter(Boolean).join(' | '), 'Gestión registrada', b360Redactar(g.observaciones));
@@ -6308,7 +6319,10 @@ function b360Datos(){
     if(g.fechaSeguimiento && (!caso.fseg || g.fechaSeguimiento < caso.fseg)) caso.fseg = g.fechaSeguimiento;
     if(g.fechaSeguimiento && sem!=='seguimiento') caso.alertas.push({ sem, area: g.area || caso.area, alerta: `Seguimiento ${sem==='critico' ? 'atrasado' : 'para hoy o vencido'}: ${g.proximaGestion || g.accion}`.slice(0,140), fechaClave: g.fechaSeguimiento, dias: -daysUntil(g.fechaSeguimiento) });
   });
-  // Auditoría: cada acción de un usuario en el CRM queda como gestión del caso al que pertenece
+  // Auditoría: queda APARTE de la bitácora (solo cambios de datos). Se procesa para los reportes de usuarios y la detección
+  // de acciones repetidas, pero no se muestra como gestión. Los casos que solo existen en la auditoría se descartan al final.
+  const AUD = [], casosAntesAud = new Set(casos.keys());
+  const regAud = (fecha, usuario, caso, area, accion, resultado, original, fuente) => AUD.push({ fecha: b360Local(fecha), usuario: usuario || 'No registrado', caso: caso.id, area, accion, resultado: resultado||'', original: original||'', fuente, obs:'' });
   const ACC = { crear:'Registro', editar:'Actualización', eliminar:'Eliminación', restaurar:'Restauración', importar:'Importación', exportar:'Descarga' };
   const ENT = { venta:'póliza', cliente:'ficha de cliente', siniestro:'siniestro', seguimiento:'cotización / pendiente', asesor:'asesor', ejecutiva:'usuario ejecutivo' };
   const papelera = new Map((state.papelera||[]).map(p=>[p.entidadId, p]));
@@ -6341,7 +6355,7 @@ function b360Datos(){
       caso = casos.get('ADM');
     }
     if(!caso) return;
-    reg(a.fecha, b360Persona(a.autor), caso, area, `${ACC[a.accion]||a.accion} de ${ENT[a.entidad]||a.entidad} en el CRM`, b360Redactar(desc), desc, `Auditoría (${a.rol||'sin rol'})`);
+    regAud(a.fecha, b360Persona(a.autor), caso, area, `${ACC[a.accion]||a.accion} de ${ENT[a.entidad]||a.entidad} en el CRM`, b360Redactar(desc), desc, `Auditoría (${a.rol||'sin rol'})`);
   });
   // Trazabilidad: orden cronológico por caso; pendientes, próxima gestión y fecha de seguimiento van en la última gestión de cada caso
   R.sort((a,b)=> a.caso.localeCompare(b.caso) || a.fecha.localeCompare(b.fecha));
@@ -6351,7 +6365,7 @@ function b360Datos(){
   // Duplicados: misma acción sobre el mismo caso, del mismo usuario, en menos de 15 minutos
   const dups = [];
   const grupos = new Map();
-  R.filter(r=> r.fuente.startsWith('Auditoría') && r.fecha.length>10).forEach(r=>{ const k = [r.caso, r.accion, r.usuario].join('|'); if(!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(r); });
+  AUD.filter(r=> r.fecha.length>10).forEach(r=>{ const k = [r.caso, r.accion, r.usuario].join('|'); if(!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(r); });
   grupos.forEach(l=> l.forEach((r,i)=>{ if(i && (new Date(r.fecha) - new Date(l[i-1].fecha)) < 15*60000){ r.duplicado = true; dups.push({ tipo:'Gestión repetida (auditoría)', casos: r.caso, cliente: casos.get(r.caso).cliente, detalle:`${r.accion} por ${r.usuario}: ${b360Fmt(l[i-1].fecha)} y ${r.fecha.slice(11,16)}`, recomendacion:'Se cuenta una sola vez; queda en la auditoría' }); } }));
   const porNumero = new Map();
   ventas.filter(v=> ventaActiva(v) && v.numeroPoliza).forEach(v=>{ const k = [String(v.numeroPoliza).replace(/\D/g,''), b360Aseg(v.aseguradora), v.vigenciaInicio].join('|'); if(!porNumero.has(k)) porNumero.set(k, []); porNumero.get(k).push(v); });
@@ -6369,7 +6383,8 @@ function b360Datos(){
   // Clientes clave: todos los de «Clientes de alto valor» (primas vigentes ≥ monto mínimo). Solo el administrador ve esa pestaña.
   const clave = new Map();
   if(!esAsesorSesion() && !esEjecutivaSesion()){ try{ rankingClientesValor('12m').filas.forEach(f=>{ if(f.cli && f.cli.id) clave.set(f.cli.id, f.cat); }); }catch(e){ console.error('Clientes clave', e); } }
-  b360Datos._c = { firma, hoy, R, casos, dups, clave };
+  casos.forEach((c,id)=>{ if(!casosAntesAud.has(id) && !c.gestiones) casos.delete(id); });
+  b360Datos._c = { firma, hoy, R, casos, dups, clave, aud: AUD };
   return b360Datos._c;
 }
 // Indicadores ejecutivos, de productividad por asesor y de cumplimiento por aseguradora
@@ -6407,7 +6422,7 @@ function b360Indicadores(D){
   const asesores = Array.from(as.values()).map(a=> Object.assign(a, { sinAlertas: a.casos ? 1-(a.criticos+a.urgentes)/a.casos : 0, puntaje: a.polizas + a.anio + 2*a.renov - 1.5*a.criticos - 0.5*a.urgentes })).sort((a,b)=> b.puntaje-a.puntaje);
   // Usuarios del CRM (auditoría)
   const us = new Map();
-  D.R.filter(r=> r.fuente.startsWith('Auditoría') && !r.duplicado).forEach(r=>{ if(!us.has(r.usuario)) us.set(r.usuario, { usuario:r.usuario, gestiones:0, registros:0, actualizaciones:0, eliminaciones:0, dias:new Set(), ultima:'' });
+  (D.aud||[]).filter(r=> !r.duplicado).forEach(r=>{ if(!us.has(r.usuario)) us.set(r.usuario, { usuario:r.usuario, gestiones:0, registros:0, actualizaciones:0, eliminaciones:0, dias:new Set(), ultima:'' });
     const u = us.get(r.usuario); u.gestiones++; u.registros += r.accion.startsWith('Registro'); u.actualizaciones += r.accion.startsWith('Actualiz'); u.eliminaciones += r.accion.startsWith('Elimin'); u.dias.add(r.fecha.slice(0,10)); if(r.fecha > u.ultima) u.ultima = r.fecha; });
   const usuarios = Array.from(us.values()).map(u=> Object.assign(u, { diasActivos: u.dias.size, porDia: Math.round(u.gestiones/Math.max(1,u.dias.size)*10)/10 })).sort((a,b)=> b.gestiones-a.gestiones);
   // Aseguradoras (cumplimiento): 60% pólizas con comisión pagada + 40% siniestros cerrados
@@ -6578,6 +6593,34 @@ function semGestion(g, hoy){
   if(!g.fechaSeguimiento) return 'seguimiento';
   const atraso = -daysUntil(g.fechaSeguimiento);
   return atraso>7 ? 'critico' : atraso>=0 ? 'urgente' : 'seguimiento';
+}
+// ===== Bitácora única de gestiones =====
+// Desde dic-2026 todo lo que antes se anotaba en bitácoras separadas (contactos del cliente, renovaciones,
+// seguimientos de cotizaciones, observaciones de siniestros, cobranzas) se guarda como una gestión en crm_gestiones.
+// Los registros antiguos no se migran ni se borran: se siguen leyendo desde donde estaban.
+function registrarGestionRapida(o){
+  o = o || {};
+  const v = o.ventaId ? state.ventas.find(x=>x.id===o.ventaId) : null;
+  const g = { id: uid(), creado: new Date().toISOString(), creadoPor: nombreSesionActual() || 'Administrador', fecha: o.fecha || ahoraLocal(), usuario: nombreSesionActual() || 'Administrador',
+    clienteId: o.clienteId || (v && v.clienteId) || '', ventaId: o.ventaId || '', siniestroId: o.siniestroId || '', seguimientoId: o.seguimientoId || '',
+    aseguradora: o.aseguradora || (v && v.aseguradora) || '', numeroPoliza: o.numeroPoliza || (v && v.numeroPoliza) || '', tipoSeguro: (v && v.tipoProducto) || '',
+    area: o.area || (v ? b360AreaProducto(v.tipoProducto, v.aseguradora) : 'Comercial'), estado: o.estado || 'resuelto',
+    accion: o.accion || 'Gestión', resultado: o.resultado || '', pendientes: o.pendientes || '', proximaGestion: o.proximaGestion || '',
+    fechaSeguimiento: o.fechaSeguimiento || '', observaciones: o.observaciones || '', origen: o.origen || 'automatica' };
+  gestionesLista().push(g);
+  return g;
+}
+function gestionesDe(campo, id){ return id ? gestionesLista().filter(g=> g[campo]===id && g.estado!=='anulado') : []; }
+// Historial de contactos de un cliente: notas antiguas (interacciones) + gestiones, del más antiguo al más reciente
+function contactosDeCliente(c){
+  if(!c) return [];
+  const viejas = (c.interacciones||[]).map(i=>({ fecha: String(i.fecha||''), nota: i.nota||'', por: i.por||'', area: '' }));
+  const nuevas = gestionesDe('clienteId', c.id).map(g=>({ fecha: String(g.fecha||''), nota: [g.accion, g.resultado].filter(Boolean).join(' — '), por: g.usuario||'', area: g.area||'' }));
+  return viejas.concat(nuevas).sort((a,b)=> a.fecha.localeCompare(b.fecha));
+}
+function ultimaGestionHTML(ventaId){
+  const ult = gestionesDe('ventaId', ventaId).sort((a,b)=> String(b.fecha).localeCompare(String(a.fecha)))[0];
+  return ult ? `<div class="hint" style="font-size:11.5px;max-width:240px;white-space:normal;" title="${escHTML([ult.accion, ult.resultado].filter(Boolean).join(' — '))}">📝 ${fmtDate(String(ult.fecha).slice(0,10))} · ${escHTML(String(ult.accion).slice(0,60))}</div>` : '';
 }
 function abrirFormGestion(id, pre){
   const g = id ? gestionesLista().find(x=>x.id===id) : null;
@@ -7143,7 +7186,9 @@ function marcarRenovacion(v, estado, nota, extra){
   if(['renovado','no_renueva'].includes(estado)) datos.proximo = '';
   Object.keys(datos).forEach(k=>{ if(datos[k]===undefined || datos[k]==='' || datos[k]===0) delete datos[k]; });
   v.renov = Object.assign({ estado, fecha: hoy, nota: nota||'', por: nombreSesionActual() }, datos);
-  v.renovLog = (v.renovLog||[]).concat([Object.assign({ fecha: hoy, estado, nota: nota||'', por: nombreSesionActual() }, datos)]);
+  registrarGestionRapida({ ventaId: v.id, area:'Renovaciones', accion: `Seguimiento de renovación: ${etiqueta(estado)}`,
+    resultado: [nota||'', datos.primaPropuesta ? `Propuesta ${datos.asegPropuesta ? datos.asegPropuesta+' ' : ''}${fmtMonedaVal(datos.primaPropuesta, datos.monedaPropuesta||v.moneda)}` : '', datos.motivo ? 'Motivo: '+datos.motivo : ''].filter(Boolean).join(' · ') || 'Estado de renovación actualizado',
+    proximaGestion: datos.proximo ? 'Siguiente contacto de renovación' : '', estado: 'resuelto' });
   const cli = state.clientes.find(c=>c.id===v.clienteId);
   const antes = (ant.estado||'')!==estado ? ` — antes: ${etiqueta(ant.estado||'')}` : '';
   registrarAuditoria('editar', 'venta', v.id, `Renovación ${folioV(v.folio)} — ${cli?cli.nombre:''}: ${etiqueta(estado)}${nota?' ('+nota+')':''}${datos.primaPropuesta?` · propuesta ${fmtMonedaVal(datos.primaPropuesta, datos.monedaPropuesta||v.moneda)}`:''}${antes}`);
@@ -7189,11 +7234,11 @@ function viewSeguimiento(){
   const filaSeg = s=>{
     const atras = s.estado==='abierto' && s.proximo && s.proximo<=hoy;
     const est = s.estado==='ganado' ? '<span class="pill pill-green">Ganada</span>' : s.estado==='perdido' ? `<span class="pill pill-red" title="${(s.motivo||'').replace(/"/g,'&quot;')}">Perdida</span>` : atras ? `<span class="pill pill-red">Seguimiento atrasado</span>` : '<span class="pill pill-gold">Abierta</span>';
-    const ult = (s.log||[]).slice(-1)[0];
+    const ult = (s.log||[]).map(l=>({ fecha: String(l.fecha||''), texto: l.texto||'' })).concat(gestionesDe('seguimientoId', s.id).map(g=>({ fecha: String(g.fecha||''), texto: [g.accion, g.resultado].filter(Boolean).join(': ') }))).sort((a,b)=> a.fecha.localeCompare(b.fecha)).slice(-1)[0];
     return `<tr>
       <td><span class="pill pill-gray">${TIPOS_SEGUIMIENTO[s.tipo]||s.tipo}</span></td>
       <td>${s.clienteId?`<a href="#" data-ficha-cliente="${s.clienteId}" style="color:var(--primary);font-weight:600;">${nombreCliente(s)}</a>`:`<b>${nombreCliente(s)}</b>`}<div class="hint">${prodLabel(s.producto)||''}${s.aseguradora?' · '+s.aseguradora:''}</div></td>
-      <td style="max-width:320px;font-size:12.5px;">${s.detalle||''}${ult?`<div class="hint">📝 ${fmtDate(ult.fecha)}: ${(ult.texto||'').slice(0,80)}</div>`:''}</td>
+      <td style="max-width:320px;font-size:12.5px;">${s.detalle||''}${ult?`<div class="hint">📝 ${fmtDate(ult.fecha.slice(0,10))}: ${escHTML((ult.texto||'').slice(0,80))}</div>`:''}</td>
       <td class="num">${s.prima?fmtMonedaVal(s.prima, s.moneda):'—'}</td>
       <td>${fmtDate(s.fecha)}<div class="hint">${s.fecha?(-daysUntil(s.fecha))+' d':''}</div></td>
       <td>${s.estado==='abierto'?fmtDate(s.proximo):fmtDate(s.fechaCierre)}</td>
@@ -7792,9 +7837,9 @@ function wireSeguimiento(){
   document.querySelectorAll('[data-renov-wa]').forEach(a=> a.addEventListener('click', ()=>{ const v = venta(a.dataset.renovWa); if(v && !(v.renov&&v.renov.estado)){ marcarRenovacion(v, 'avisado', 'Aviso por WhatsApp'); save(); setTimeout(render, 300); } }));
   document.querySelectorAll('[data-renov-nota]').forEach(b=> b.onclick = ()=>{ const v = venta(b.dataset.renovNota); if(!v) return; const nota = prompt('Nota de seguimiento de la renovación:', ''); if(!nota) return; marcarRenovacion(v, (v.renov&&v.renov.estado)||'avisado', nota); save(); render(); });
   const seg = id => seguimientosLista().find(s=>s.id===id);
-  document.querySelectorAll('[data-seg-hecho]').forEach(b=> b.onclick = ()=>{ const s = seg(b.dataset.segHecho); if(!s) return; const nota = prompt('¿Qué pasó en el seguimiento? (opcional)', ''); if(nota===null) return; s.log = (s.log||[]).concat([{ fecha: todayISO(), texto: nota||'Seguimiento realizado', por: nombreSesionActual() }]); s.proximo = addDaysISO(todayISO(), DIAS_SEGUIMIENTO_DEFECTO); registrarAuditoria('editar', 'seguimiento', s.id, `Seguimiento hecho: ${descSegAud(s)}${nota?' — '+nota:''}`); save(); render(); });
-  document.querySelectorAll('[data-seg-ganado]').forEach(b=> b.onclick = ()=>{ const s = seg(b.dataset.segGanado); if(!s) return; s.estado = 'ganado'; s.fechaCierre = todayISO(); s.log = (s.log||[]).concat([{ fecha: todayISO(), texto:'Cotización ganada', por: nombreSesionActual() }]); registrarAuditoria('editar', 'seguimiento', s.id, `Cotización ganada: ${descSegAud(s)}`); save(); render(); alert('¡Bien! Recuerda registrar la venta en "Venta de Seguros".'); });
-  document.querySelectorAll('[data-seg-perdido]').forEach(b=> b.onclick = ()=>{ const s = seg(b.dataset.segPerdido); if(!s) return; const motivo = prompt('¿Por qué se perdió? (precio, otro corredor, no respondió…)', ''); if(motivo===null) return; s.estado = 'perdido'; s.motivo = motivo; s.fechaCierre = todayISO(); s.log = (s.log||[]).concat([{ fecha: todayISO(), texto:'Perdida: '+(motivo||'sin motivo'), por: nombreSesionActual() }]); registrarAuditoria('editar', 'seguimiento', s.id, `Cotización perdida: ${descSegAud(s)}${motivo?' — '+motivo:''}`); save(); render(); });
+  document.querySelectorAll('[data-seg-hecho]').forEach(b=> b.onclick = ()=>{ const s = seg(b.dataset.segHecho); if(!s) return; const nota = prompt('¿Qué pasó en el seguimiento? (opcional)', ''); if(nota===null) return; registrarGestionRapida({ clienteId: s.clienteId, seguimientoId: s.id, area:'Comercial', accion:'Seguimiento al cliente', resultado: nota||'Seguimiento realizado' }); s.proximo = addDaysISO(todayISO(), DIAS_SEGUIMIENTO_DEFECTO); save(); render(); });
+  document.querySelectorAll('[data-seg-ganado]').forEach(b=> b.onclick = ()=>{ const s = seg(b.dataset.segGanado); if(!s) return; s.estado = 'ganado'; s.fechaCierre = todayISO(); registrarGestionRapida({ clienteId: s.clienteId, seguimientoId: s.id, area:'Comercial', accion:'Cotización ganada' }); registrarAuditoria('editar', 'seguimiento', s.id, `Cotización ganada: ${descSegAud(s)}`); save(); render(); alert('¡Bien! Recuerda registrar la venta en "Venta de Seguros".'); });
+  document.querySelectorAll('[data-seg-perdido]').forEach(b=> b.onclick = ()=>{ const s = seg(b.dataset.segPerdido); if(!s) return; const motivo = prompt('¿Por qué se perdió? (precio, otro corredor, no respondió…)', ''); if(motivo===null) return; s.estado = 'perdido'; s.motivo = motivo; s.fechaCierre = todayISO(); registrarGestionRapida({ clienteId: s.clienteId, seguimientoId: s.id, area:'Comercial', accion:'Cotización perdida', resultado: motivo||'sin motivo' }); registrarAuditoria('editar', 'seguimiento', s.id, `Cotización perdida: ${descSegAud(s)}${motivo?' — '+motivo:''}`); save(); render(); });
   document.querySelectorAll('[data-seg-reabrir]').forEach(b=> b.onclick = ()=>{ const s = seg(b.dataset.segReabrir); if(!s) return; s.estado = 'abierto'; s.proximo = todayISO(); registrarAuditoria('editar', 'seguimiento', s.id, `Seguimiento reabierto: ${descSegAud(s)}`); save(); render(); });
   document.querySelectorAll('[data-seg-editar]').forEach(b=> b.onclick = ()=> abrirFormSeguimiento(b.dataset.segEditar));
 }
@@ -8975,17 +9020,17 @@ function viewFichaCliente(id){
         }).join('')}
       </div>
     </div>
-    <div class="panel-title">Registro de interacciones</div>
+    <div class="panel-title">Gestiones y contactos del cliente</div>
     <div class="card" style="margin-bottom:16px;">
       <div class="field-row" style="align-items:flex-end;">
         <div class="field" style="flex:1;"><label>Nueva nota / interacción</label><textarea id="fichaNuevaNota" style="width:100%;min-height:50px;" placeholder="Ej. Llamé al cliente, quedó en enviar documentos..."></textarea></div>
         <div class="field" style="flex:0;"><button class="btn btn-primary btn-sm" id="btnAgregarInteraccion">+ Agregar</button></div>
       </div>
       <div style="margin-top:10px;">
-        ${(c.interacciones||[]).length===0 ? '<div class="hint">Sin interacciones registradas todavía.</div>' : (c.interacciones||[]).slice().reverse().map(i=>`
+        ${contactosDeCliente(c).length===0 ? '<div class="hint">Sin gestiones registradas todavía.</div>' : contactosDeCliente(c).reverse().map(i=>`
           <div style="border-bottom:1px solid var(--border);padding:8px 0;">
-            <div style="font-size:11px;color:var(--ink-faint);">${fmtDate(i.fecha)}</div>
-            <div style="font-size:13.5px;">${i.nota}</div>
+            <div style="font-size:11px;color:var(--ink-faint);">${fmtDate(i.fecha.slice(0,10))}${i.fecha.length>10 ? ' '+escHTML(i.fecha.slice(11,16)) : ''}${i.por ? ' · '+escHTML(i.por) : ''}${i.area ? ' · '+escHTML(i.area) : ''}</div>
+            <div style="font-size:13.5px;">${escHTML(i.nota)}</div>
           </div>`).join('')}
       </div>
     </div>
@@ -9190,9 +9235,7 @@ function wireClientes(){
       if(!txt) return;
       const c = state.clientes.find(x=>x.id===fichaClienteId);
       if(!c) return;
-      c.interacciones = c.interacciones || [];
-      c.interacciones.push({ fecha: todayISO(), nota: txt });
-      registrarAuditoria('editar', 'cliente', c.id, `Nota en la ficha de ${c.nombre}: ${txt.slice(0,80)}`);
+      registrarGestionRapida({ clienteId: c.id, area:'Comercial', accion:'Contacto con el cliente', resultado: txt });
       save(); render();
     };
     const btnDoc = document.getElementById('btnAgregarDocumento');
@@ -9455,8 +9498,20 @@ function wireModalSiniestro(){
     if(!data.ultimoMovimiento) data.ultimoMovimiento = todayISO();
     // al cerrar el caso (pagado, atendido, rechazado o cerrado) sin fecha de pago o cierre, se toma la de hoy
     if(SIN_ESTADOS_CERRADOS.includes(data.estado) && !data.fechaPago) data.fechaPago = todayISO();
-    if(editing.id){ Object.assign(state.siniestros.find(x=>x.id===editing.id), data); }
+    // Bitácora única: cada cambio de observación o de estado queda como una gestión; la anterior no se pierde
+    const sinPrevio = editing.id ? state.siniestros.find(x=>x.id===editing.id) : null;
+    const cambioObs = sinPrevio && (String(data.notas||'').trim() !== String(sinPrevio.notas||'').trim() || data.estado !== sinPrevio.estado);
+    if(!editing.id) data.notaAviso = data.notas || '';
+    else if(cambioObs && sinPrevio.notaAviso===undefined && !gestionesDe('siniestroId', sinPrevio.id).length) data.notaAviso = sinPrevio.notas || '';
+    if(editing.id){ Object.assign(sinPrevio, data); }
     else{ data.id = uid(); data.folio = ++state.folioSiniestro; state.siniestros.push(data); }
+    if(cambioObs){
+      const folioSin = 'SN-'+String(sinPrevio.folio||0).padStart(4,'0');
+      registrarGestionRapida({ clienteId: data.clienteId, ventaId: data.ventaId || '', siniestroId: sinPrevio.id, area:'Siniestros',
+        accion: `Gestión de siniestro ${folioSin} – ${estadoSin(data).label}`, resultado: String(data.notas||'').trim(),
+        pendientes: data.documentosPendientes || '', proximaGestion: data.proximoPaso || '', fechaSeguimiento: siniestroAbierto(data) ? (data.fechaCompromiso || '') : '',
+        observaciones: data.comentarioGestion || '', estado: 'resuelto' });
+    }
     const cliAudSin = state.clientes.find(c=>c.id===data.clienteId);
     registrarAuditoria(editing.id?'editar':'crear', 'siniestro', editing.id||data.id, `Siniestro${data.folio?' SN-'+String(data.folio).padStart(4,'0'):''} — ${cliAudSin?cliAudSin.nombre:''}`);
     save(); closeModal(); render();
