@@ -6367,6 +6367,10 @@ function b360Datos(){
   const grupos = new Map();
   AUD.filter(r=> r.fecha.length>10).forEach(r=>{ const k = [r.caso, r.accion, r.usuario].join('|'); if(!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(r); });
   grupos.forEach(l=> l.forEach((r,i)=>{ if(i && (new Date(r.fecha) - new Date(l[i-1].fecha)) < 15*60000){ r.duplicado = true; dups.push({ tipo:'Gestión repetida (auditoría)', casos: r.caso, cliente: casos.get(r.caso).cliente, detalle:`${r.accion} por ${r.usuario}: ${b360Fmt(l[i-1].fecha)} y ${r.fecha.slice(11,16)}`, recomendacion:'Se cuenta una sola vez; queda en la auditoría' }); } }));
+  // Bitácora: la misma gestión (mismo caso, acción, resultado y usuario) anotada dos veces en menos de 15 minutos, p. ej. por doble clic
+  const gruposBit = new Map();
+  R.filter(r=> r.fuente==='Gestión registrada' && r.fecha.length>10).forEach(r=>{ const k = [r.caso, r.accion, r.resultado, r.usuario].join('|'); if(!gruposBit.has(k)) gruposBit.set(k, []); gruposBit.get(k).push(r); });
+  gruposBit.forEach(l=>{ l.sort((a,b)=> a.fecha.localeCompare(b.fecha)); l.forEach((r,i)=>{ if(i && (new Date(r.fecha) - new Date(l[i-1].fecha)) < 15*60000){ r.duplicado = true; dups.push({ tipo:'Gestión repetida (bitácora)', casos: r.caso, cliente: casos.get(r.caso).cliente, detalle:`${r.accion} por ${r.usuario}: ${b360Fmt(l[i-1].fecha)} y ${r.fecha.slice(11,16)}`, recomendacion:'Se muestra atenuada y se cuenta una sola vez. Si sobra, anúlela con «Editar gestión» → Estado «Anulado».' }); } }); });
   const porNumero = new Map();
   ventas.filter(v=> ventaActiva(v) && v.numeroPoliza).forEach(v=>{ const k = [String(v.numeroPoliza).replace(/\D/g,''), b360Aseg(v.aseguradora), v.vigenciaInicio].join('|'); if(!porNumero.has(k)) porNumero.set(k, []); porNumero.get(k).push(v); });
   porNumero.forEach((l,k)=>{ if(l.length>1) dups.push({ tipo:'Póliza duplicada (mismo número y vigencia)', casos: l.map(v=>folioV(v.folio)).join(', '), cliente: casos.get(folioV(l[0].folio)).cliente, detalle:`${k.split('|')[1]} N.° ${l[0].numeroPoliza} desde ${fmtDate(l[0].vigenciaInicio)}`, recomendacion:'Revisar y anular la ficha sobrante' }); });
@@ -9500,7 +9504,9 @@ function wireModalSiniestro(){
     if(SIN_ESTADOS_CERRADOS.includes(data.estado) && !data.fechaPago) data.fechaPago = todayISO();
     // Bitácora única: cada cambio de observación o de estado queda como una gestión; la anterior no se pierde
     const sinPrevio = editing.id ? state.siniestros.find(x=>x.id===editing.id) : null;
-    const cambioObs = sinPrevio && (String(data.notas||'').trim() !== String(sinPrevio.notas||'').trim() || data.estado !== sinPrevio.estado);
+    const notasCambiaron = sinPrevio && String(data.notas||'').trim() !== String(sinPrevio.notas||'').trim();
+    const estadoAntesSin = sinPrevio ? estadoSin(sinPrevio).label : '';
+    const cambioObs = sinPrevio && (notasCambiaron || data.estado !== sinPrevio.estado);
     if(!editing.id) data.notaAviso = data.notas || '';
     else if(cambioObs && sinPrevio.notaAviso===undefined && !gestionesDe('siniestroId', sinPrevio.id).length) data.notaAviso = sinPrevio.notas || '';
     if(editing.id){ Object.assign(sinPrevio, data); }
@@ -9508,7 +9514,7 @@ function wireModalSiniestro(){
     if(cambioObs){
       const folioSin = 'SN-'+String(sinPrevio.folio||0).padStart(4,'0');
       registrarGestionRapida({ clienteId: data.clienteId, ventaId: data.ventaId || '', siniestroId: sinPrevio.id, area:'Siniestros',
-        accion: `Gestión de siniestro ${folioSin} – ${estadoSin(data).label}`, resultado: String(data.notas||'').trim(),
+        accion: `Gestión de siniestro ${folioSin} – ${estadoSin(data).label}`, resultado: notasCambiaron ? String(data.notas||'').trim() : `Cambio de estado: ${estadoAntesSin} → ${estadoSin(data).label}`,
         pendientes: data.documentosPendientes || '', proximaGestion: data.proximoPaso || '', fechaSeguimiento: siniestroAbierto(data) ? (data.fechaCompromiso || '') : '',
         observaciones: data.comentarioGestion || '', estado: 'resuelto' });
     }
