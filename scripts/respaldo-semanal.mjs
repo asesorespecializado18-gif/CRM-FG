@@ -51,34 +51,18 @@ async function pedir(token, url, opciones = {}) {
   }
 }
 
-// Colecciones directamente debajo de `ruta` ('' = raíz)
-async function listarColecciones(token, ruta) {
-  const ids = [];
-  let pageToken = '';
-  do {
-    const j = await pedir(token, `${BASE}${ruta ? '/' + ruta : ''}:listCollectionIds`, {
-      method: 'POST', body: JSON.stringify({ pageSize: 300, ...(pageToken ? { pageToken } : {}) }),
-    });
-    ids.push(...(j.collectionIds || []));
-    pageToken = j.nextPageToken || '';
-  } while (pageToken);
-  return ids;
-}
+// Colecciones que usa el CRM (index.html). La API de Firestore no deja listar las colecciones con un
+// usuario normal, así que van escritas aquí: si el CRM crea una colección nueva, hay que agregarla.
+const COLECCIONES = ['crm', 'crm_archivos', 'crm_asesores', 'crm_auditoria', 'crm_cargas_claude', 'crm_clientes',
+  'crm_cotizaciones', 'crm_gestiones', 'crm_historico', 'crm_papelera', 'crm_siniestros', 'crm_ventas'];
 
-// Copia una colección completa y, dentro de cada documento, sus subcolecciones
+// Copia una colección completa (las del CRM no tienen subcolecciones, salvo los respaldos automáticos)
 async function copiarColeccion(token, ruta, salida) {
   let pageToken = '';
   do {
-    // showMissing incluye los "documentos fantasma" que solo existen porque tienen subcolecciones
-    const j = await pedir(token, `${BASE}/${ruta}?pageSize=300&showMissing=true${pageToken ? '&pageToken=' + encodeURIComponent(pageToken) : ''}`);
-    // Buscar subcolecciones cuesta una lectura por documento: se hace en las colecciones chicas (como "crm")
-    // y en los documentos fantasma. Las colecciones grandes del CRM (clientes, ventas…) no tienen subcolecciones.
-    const chica = !pageToken && !j.nextPageToken && (j.documents || []).length <= 50;
+    const j = await pedir(token, `${BASE}/${ruta}?pageSize=300${pageToken ? '&pageToken=' + encodeURIComponent(pageToken) : ''}`);
     for (const d of j.documents || []) {
-      const rutaDoc = d.name.split('/documents/')[1];
-      const existe = !!d.createTime;
-      if (existe) salida.push({ ruta: rutaDoc, campos: d.fields || {}, actualizado: d.updateTime || null });
-      if (chica || !existe) for (const sub of await listarColecciones(token, rutaDoc)) await copiarColeccion(token, `${rutaDoc}/${sub}`, salida);
+      salida.push({ ruta: d.name.split('/documents/')[1], campos: d.fields || {}, actualizado: d.updateTime || null });
     }
     pageToken = j.nextPageToken || '';
   } while (pageToken);
@@ -109,8 +93,7 @@ async function enviarCorreo(archivo, nombre, resumen) {
 
 const token = await iniciarSesion();
 const documentos = [];
-const raiz = (await listarColecciones(token, '')).filter(c => !OMITIR.has(c));
-for (const c of raiz) await copiarColeccion(token, c, documentos);
+for (const c of COLECCIONES) await copiarColeccion(token, c, documentos);
 
 const porColeccion = {};
 documentos.forEach(d => { const c = d.ruta.split('/')[0]; porColeccion[c] = (porColeccion[c] || 0) + 1; });
