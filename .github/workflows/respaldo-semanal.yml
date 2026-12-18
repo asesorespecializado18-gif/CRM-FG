@@ -1,0 +1,31 @@
+name: Respaldo semanal del CRM
+
+# Todos los domingos a las 11:00 p. m. hora de Lima (lunes 04:00 UTC) copia todos los datos de
+# Firestore y los envía comprimidos por correo al administrador (FG_EMAIL, o RESPALDO_PARA si existe).
+# El respaldo NUNCA se guarda en este repositorio ni como artefacto: el repositorio es público.
+# También se puede lanzar a mano desde la pestaña Actions ("Run workflow").
+on:
+  schedule:
+    - cron: '0 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  respaldo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm install --no-save --no-package-lock nodemailer@6.9.14
+      - name: Copiar Firestore y enviar el respaldo por correo
+        env:
+          FG_EMAIL: ${{ secrets.FG_EMAIL }}
+          FG_PASSWORD: ${{ secrets.FG_PASSWORD }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          RESPALDO_PARA: ${{ secrets.RESPALDO_PARA }}
+        run: node scripts/respaldo-semanal.mjs
