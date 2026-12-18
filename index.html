@@ -1615,7 +1615,7 @@ function renderLogin(){
       await fbAuth.sendPasswordResetEmail(email);
       errEl.innerHTML = `<div class="login-error" style="background:#E8F3EC;color:#1F4B41;border-color:#BFD9C8;">Si ${email} tiene acceso, te enviamos un correo con un enlace para crear una nueva contraseña. Revisa también la carpeta de spam.</div>`;
     }catch(err){
-      errEl.innerHTML = `<div class="login-error">No se pudo enviar el correo (${err.code||err.message}). Si es la primera vez que ingresas con el nuevo sistema, entra con tu contraseña de siempre.</div>`;
+      errEl.innerHTML = `<div class="login-error">No se pudo enviar el correo (${err.code||err.message}). Si aún no tienes acceso, pide al administrador que te lo cree.</div>`;
     }
   };
   btn.onclick = doSubmit;
@@ -1672,27 +1672,6 @@ async function completarIngreso(email, errEl){
   guardarMapaDni();
   checkAuthAndRender();
 }
-function pedirNuevaClave(email, cuenta, errEl){
-  errEl.innerHTML = `<div class="login-error" style="background:#FFF8E5;color:#6B4E00;border-color:#EBD9A6;">
-      Por seguridad, tu contraseña debe tener <b>al menos 6 caracteres</b>. Crea una nueva:
-      <input type="password" id="lNueva1" placeholder="Nueva contraseña" style="width:100%;margin-top:8px;">
-      <input type="password" id="lNueva2" placeholder="Repite la nueva contraseña" style="width:100%;margin-top:6px;">
-      <button class="btn btn-primary" id="btnNuevaClave" style="width:100%;margin-top:8px;">Guardar e ingresar</button>
-      <div id="lNuevaErr" style="margin-top:6px;"></div>
-    </div>`;
-  document.getElementById('btnNuevaClave').onclick = async () => {
-    const n1 = document.getElementById('lNueva1').value, n2 = document.getElementById('lNueva2').value;
-    const err2 = document.getElementById('lNuevaErr');
-    if(n1.length<6){ err2.textContent = 'Debe tener al menos 6 caracteres.'; return; }
-    if(n1!==n2){ err2.textContent = 'Las contraseñas no coinciden.'; return; }
-    try{
-      await fbAuth.createUserWithEmailAndPassword(email, n1);
-      cuenta.set(hashSimple(n1));
-      await save(true);
-      await completarIngreso(email, errEl);
-    }catch(e){ err2.textContent = 'No se pudo crear el acceso: ' + (e.code||e.message); }
-  };
-}
 async function ingresarConFirebase(idTexto, pass, errEl, btn){
   const id = String(idTexto||'').trim().toLowerCase();
   if(!id){ errEl.innerHTML = `<div class="login-error">Escribe tu correo o DNI.</div>`; return; }
@@ -1711,19 +1690,12 @@ async function ingresarConFirebase(idTexto, pass, errEl, btn){
   }catch(err){
     const code = err && err.code || '';
     if(['auth/user-not-found','auth/invalid-credential','auth/invalid-login-credentials','auth/wrong-password'].includes(code)){
-      // ¿Aún no migrado? Validar con la contraseña anterior del CRM
+      // Las cuentas solo las crea el administrador en Firebase (Authentication › Agregar usuario):
+      // el CRM ya no crea accesos por su cuenta, así nadie puede registrarse solo.
       const c = cuenta || buscarCuentaLegacy(email);
-      if(c && c.activo && c.hash && hashSimple(pass)===c.hash){
-        if(pass.length<6){ pedirNuevaClave(email, c, errEl); }
-        else{
-          try{ await fbAuth.createUserWithEmailAndPassword(email, pass); await completarIngreso(email, errEl); }
-          catch(e2){
-            errEl.innerHTML = `<div class="login-error">${e2.code==='auth/email-already-in-use' ? 'Contraseña incorrecta. Si la cambiaste o no la recuerdas, usa "¿Olvidaste tu contraseña?".' : 'No se pudo crear tu acceso: ' + (e2.code||e2.message)}</div>`;
-          }
-        }
-      } else {
-        errEl.innerHTML = `<div class="login-error">Correo/DNI o contraseña incorrectos.</div>`;
-      }
+      errEl.innerHTML = `<div class="login-error">${(c && c.activo && c.hash && hashSimple(pass)===c.hash)
+        ? 'Tu usuario todavía no tiene acceso con el nuevo sistema. Pide al administrador que te lo cree.'
+        : 'Correo/DNI o contraseña incorrectos.'}</div>`;
     } else if(['auth/operation-not-allowed','auth/configuration-not-found','auth/admin-restricted-operation'].includes(code)){
       // El acceso con correo aún no está activado en Firebase: se permite el ingreso anterior para no bloquear a nadie
       const c = cuenta || buscarCuentaLegacy(email);
@@ -10269,6 +10241,7 @@ function modalAsesor(){
     <p class="modal-hint">${tieneAcceso ? 'Este asesor ya tiene acceso. Puede iniciar sesión y registrar sus propias ventas — solo verá sus datos.' : 'Crea un usuario y contraseña para que este asesor pueda iniciar sesión y registrar sus propias ventas.'}</p>
     <div class="field"><label>Usuario de acceso (correo)</label><input type="text" id="mUsuario" style="width:100%;" value="${escHTML(a.usuario||'')}" placeholder="correo@ejemplo.com"></div>
     <div class="field"><label>${tieneAcceso ? 'Nueva contraseña (dejar en blanco para no cambiarla)' : 'Contraseña de acceso'}</label><input type="password" id="mClaveAsesor" style="width:100%;" placeholder="••••••••"></div>
+    <p class="modal-hint" style="margin-top:4px;">Para que pueda ingresar, crea también su usuario en Firebase › Authentication › Agregar usuario, con este mismo correo. El CRM ya no crea accesos solo.</p>
     ${tieneAcceso ? `<label style="display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink-soft);margin-top:4px;"><input type="checkbox" id="mAccesoActivo" ${a.accesoActivo===false?'':'checked'}> Acceso habilitado</label>` : ''}
     <div class="modal-actions">${editing.id ? `<button class="btn btn-danger-ghost" id="mDelete">Eliminar asesor</button>` : ''}<button class="btn" id="mCancel">Cancelar</button><button class="btn btn-primary" id="mSave">Guardar</button></div>
   </div></div>`;
@@ -10282,6 +10255,7 @@ function modalEjecutiva(){
     <div class="field"><label>Nombre completo</label><input type="text" id="mNombreEjecutiva" style="width:100%;" value="${escHTML(e.nombre||'')}"></div>
     <div class="field"><label>Usuario de acceso (correo)</label><input type="text" id="mUsuarioEjecutiva" style="width:100%;" value="${escHTML(e.usuario||'')}" placeholder="correo@ejemplo.com"></div>
     <div class="field"><label>${tieneClave ? 'Nueva contraseña (dejar en blanco para no cambiarla)' : 'Contraseña de acceso'}</label><input type="password" id="mClaveEjecutiva" style="width:100%;" placeholder="••••••••"></div>
+    <p class="modal-hint" style="margin-top:4px;">Para que pueda ingresar, crea también su usuario en Firebase › Authentication › Agregar usuario, con este mismo correo. El CRM ya no crea accesos solo.</p>
     ${editing.id ? `<label style="display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink-soft);margin-top:4px;"><input type="checkbox" id="mEjecutivaActiva" ${e.activo===false?'':'checked'}> Acceso habilitado</label>` : ''}
     <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink-soft);margin-top:4px;"><input type="checkbox" id="mEjecutivaDescargaSiniestros" ${e.descargaSiniestros!==false?'checked':''}> Puede descargar el reporte Excel de Siniestros</label>
     <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink-soft);margin-top:4px;"><input type="checkbox" id="mEjecutivaExcelEditable" ${e.excelEditable!==false?'checked':''}> Puede editar en Excel: descargar y subir Clientes, Pólizas y Siniestros (sin comisiones)</label>
