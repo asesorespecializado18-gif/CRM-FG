@@ -1,0 +1,13 @@
+{
+  "name": "crm-fg-pruebas",
+  "private": true,
+  "description": "Pruebas automáticas del FG CRM (se ejecutan en un Chrome sin ventana con una copia local del CRM, sin tocar Firebase)",
+  "type": "module",
+  "scripts": {
+    "test": "node --test --test-concurrency=1"
+  },
+  "devDependencies": {
+    "chart.js": "4.4.0",
+    "playwright-core": "1.49.1"
+  }
+}

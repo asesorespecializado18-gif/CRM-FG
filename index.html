@@ -9404,12 +9404,32 @@ function wireClientes(){
 }
 
 // ================= MODALES =================
+// Si un dato guardado no está en su lista desplegable (un modelo que vino de un Excel, una aseguradora que ya se quitó
+// de la lista…), se agrega como opción. Así, abrir y guardar un registro sin cambios nunca borra ese dato.
+function conservarOpcionesGuardadas(registro, mapa){
+  if(!registro) return;
+  Object.entries(mapa).forEach(([idSelect, campo])=>{
+    const sel = document.getElementById(idSelect);
+    const valor = registro[campo];
+    if(!sel || sel.tagName!=='SELECT' || valor===undefined || valor===null || valor==='') return;
+    const texto = String(valor);
+    if(Array.from(sel.options).some(o=>o.value===texto)) return;
+    const opt = document.createElement('option');
+    opt.value = texto; opt.textContent = texto + ' (dato guardado)';
+    sel.appendChild(opt);
+    sel.value = texto;
+  });
+}
 function openModal(){
   pendingPolizaPDF = undefined;
   const hostViejo = document.getElementById('modalHost'); if(hostViejo) hostViejo.remove();
   const host = document.createElement('div'); host.id = 'modalHost';
   document.getElementById('crm-app').appendChild(host);
-  if(editing.type==='venta') host.innerHTML = modalVenta();
+  if(editing.type==='venta'){
+    host.innerHTML = modalVenta();
+    const origen = editing.id ? state.ventas.find(x=>x.id===editing.id) : editing.duplicarDesdeId ? state.ventas.find(x=>x.id===editing.duplicarDesdeId) : editing.prefill;
+    conservarOpcionesGuardadas(origen, { mAseguradora:'aseguradora', mCanal:'canalVenta', mVehMarca:'vehMarca', mVehModelo:'vehModelo', mVehUso:'vehUso', mSoatAseguradora:'soatAseguradora', mVehEntidadEndosataria:'vehEntidadEndosataria' });
+  }
   else if(editing.type==='asesor') host.innerHTML = modalAsesor();
   else if(editing.type==='ejecutiva') host.innerHTML = modalEjecutiva();
   else if(editing.type==='cliente') host.innerHTML = modalCliente();
@@ -11309,6 +11329,10 @@ function wireModal(){
       if(esSeguro(tipoProductoSel)){
         if(modoComisionAseguradora==='fijo'){
           comisionTotal = parseFloat(document.getElementById('mComisionAseguradoraFija').value)||0;
+          // la prima también se guarda con comisión de monto fijo (antes quedaba en 0 y no dejaba guardar)
+          primaBruta = parseFloat((document.getElementById('mPrimaBruta')||{}).value)||0;
+          const netaFijo = document.getElementById('mPrimaNetaPago');
+          primaNeta = (netaFijo && netaFijo.dataset.manual==='1' && parseFloat(netaFijo.value)>0) ? parseFloat(netaFijo.value) : calcPrimaNeta(primaBruta);
         } else {
           primaBruta = parseFloat(document.getElementById('mPrimaBruta').value)||0;
           primaNeta = calcPrimaNeta(primaBruta);
