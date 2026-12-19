@@ -12,6 +12,7 @@ after(async () => { assert.deepEqual(app.errores, [], 'errores de JavaScript en 
 const preparar = `(() => {
   const hoy = todayISO(), mes = hoy.slice(0,7), anio = hoy.slice(0,4);
   const otroMes = anio + (hoy.slice(5,7)==='01' ? '-12-15' : '-01-15');
+  const sig = new Date(Number(anio), Number(hoy.slice(5,7)), 1), mesSig = sig.getFullYear() + '-' + String(sig.getMonth()+1).padStart(2,'0');
   const base = { clienteId:'c1', asesorId:'a1', tipoProducto:'seguros_vehiculares', aseguradora:'Rímac Seguros', moneda:'PEN', primaBruta:1215.4, primaNeta:1000, estadoVenta:'emitida', tipoVenta:'nueva' };
   const vieja = fin => ({ fechaVenta: addYears(fin, -1), vigenciaInicio: addYears(fin, -1), vigenciaFin: fin });
   state.ventas = [
@@ -23,16 +24,31 @@ const preparar = `(() => {
     { ...base, id:'r2b', folio:106, clienteId:'c2', tipoVenta:'renovacion', renuevaVentaId:'r2', fechaVenta: mes+'-01', vigenciaInicio: mes+'-03', vigenciaFin: addYears(mes+'-03', 1) },
     { ...base, ...vieja(mes+'-06'), id:'r6', folio:107, tipoVenta:'endoso' },
     { ...base, ...vieja(mes+'-07'), id:'r7', folio:108, estadoVenta:'anulada' },
+    { ...base, ...vieja(mesSig+'-10'), id:'r8', folio:109, clienteId:'c3', tipoProducto:'soat' },
+    { ...base, ...vieja(mesSig+'-11'), id:'r9', folio:110, tipoProducto:'soat', renov:{ estado:'avisado', fecha:hoy } },
   ];
   state.gestiones = [ { id:'g1', ventaId:'r4', area:'Renovaciones', estado:'resuelto', accion:'Llamada', fecha: hoy } ];
   return true;
 })()`;
 
+const leerResumen = `(() => { const x = resumenRenovacionesGestionadas(); const ids = p => ({ ...p, sinGestionar: p.sinGestionar.map(v=>v.id) }); return { mes: ids(x.mes), anio: ids(x.anio), siguiente: ids(x.siguiente), diciembre: todayISO().slice(5,7)==='12' }; })()`;
+
 test('cuenta pólizas que vencen, gestionadas, renovadas y % de renovación', async () => {
   await app.crm(preparar);
-  const r = await app.crm(`(() => { const x = resumenRenovacionesGestionadas(); return { mes: { ...x.mes, sinGestionar: x.mes.sinGestionar.map(v=>v.id) }, anio: { ...x.anio, sinGestionar: x.anio.sinGestionar.map(v=>v.id) } }; })()`);
+  const r = await app.crm(leerResumen);
   assert.deepEqual(r.mes, { vencen:4, gestionadas:3, renovadas:1, noRenuevan:0, sinGestionar:['r3'], pct:25, pctGestion:75 });
-  assert.deepEqual(r.anio, { vencen:5, gestionadas:4, renovadas:1, noRenuevan:1, sinGestionar:['r3'], pct:20, pctGestion:80 });
+  // En diciembre el mes siguiente es enero del otro año y no suma al acumulado del año
+  assert.deepEqual(r.anio, r.diciembre
+    ? { vencen:5, gestionadas:4, renovadas:1, noRenuevan:1, sinGestionar:['r3'], pct:20, pctGestion:80 }
+    : { vencen:7, gestionadas:5, renovadas:1, noRenuevan:1, sinGestionar:['r3','r8'], pct:14, pctGestion:71 });
+});
+
+test('muestra las pólizas del mes siguiente para gestionarlas con tiempo (también de diciembre a enero)', async () => {
+  await app.crm(preparar);
+  const r = await app.crm(leerResumen);
+  assert.deepEqual(r.siguiente, { vencen:2, gestionadas:1, renovadas:0, noRenuevan:0, sinGestionar:['r8'], pct:0, pctGestion:50 });
+  assert.equal(await app.crm(`mesSiguienteISO('2026-12-15')`), '2027-01', 'de diciembre pasa a enero del otro año');
+  assert.equal(await app.crm(`mesSiguienteISO('2026-01-31')`), '2026-02');
 });
 
 test('el cuadro aparece en Venta de Seguros, lista las pendientes y no cambia ningún dato', async () => {
@@ -45,6 +61,8 @@ test('el cuadro aparece en Venta de Seguros, lista las pendientes y no cambia ni
   assert.match(texto, /Vencen: 5 · Sin gestionar: 1 · No renuevan: 1/);
   assert.match(texto, /1 póliza\(s\) que vencen este mes sin gestionar/);
   assert.match(texto, /José "Pepe" Prueba/);
+  assert.match(await app.pagina.textContent('#tarjetaRenovMesSiguiente'), /Mes siguiente/);
+  assert.match(await app.pagina.textContent('#detRenovMesSiguiente'), /1 póliza\(s\) que vencen en .+ sin gestionar/);
   assert.deepEqual(await app.crm('({ ventas: state.ventas, gestiones: state.gestiones })'), antes, 'mostrar el cuadro no debe cambiar datos');
   await app.pagina.click('#lnkIrMesaRenov');
   assert.equal(await app.crm('tab'), 'mesa_renovaciones');

@@ -26,15 +26,21 @@ function mesaTasaRenovacion(){
 // Cuadro «Renovaciones gestionadas» (Venta de Seguros): pólizas que vencen en el periodo, cuántas se gestionaron y cuántas se renovaron.
 // Gestionada = tiene un estado de renovación (avisado, pedida, propuesta, confirmó, renovado o no renueva), una nota en la bitácora
 // de renovaciones o una póliza nueva que la renueva. Solo lee los datos: no cambia nada.
+// 'AAAA-MM' del mes siguiente a la fecha dada (en diciembre pasa a enero del otro año)
+function mesSiguienteISO(fecha){ const d = new Date(Number(fecha.slice(0,4)), Number(fecha.slice(5,7)), 1); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0'); }
 function resumenRenovacionesGestionadas(filtro){
   const hoy = todayISO(), mes = hoy.slice(0,7), anio = hoy.slice(0,4);
   const conGestion = new Set((Array.isArray(state.gestiones) ? state.gestiones : []).filter(g=> g.ventaId && g.area==='Renovaciones' && g.estado!=='anulado').map(g=> g.ventaId));
   const vacio = () => ({ vencen:0, gestionadas:0, renovadas:0, noRenuevan:0, sinGestionar:[] });
-  const res = { mes: vacio(), anio: vacio() };
-  misVentas(state.ventas).filter(v=> ventaSeguroActiva(v) && !esEndoso(v) && (v.vigenciaFin||'').slice(0,4)===anio && (!filtro || filtro(v))).forEach(v=>{
+  const mesSig = mesSiguienteISO(hoy);
+  const res = { mes: vacio(), anio: vacio(), siguiente: vacio(), claveSiguiente: mesSig };
+  misVentas(state.ventas).filter(v=> ventaSeguroActiva(v) && !esEndoso(v) && v.vigenciaFin && ((v.vigenciaFin||'').slice(0,4)===anio || v.vigenciaFin.slice(0,7)===mesSig) && (!filtro || filtro(v))).forEach(v=>{
     const { estado } = cierreRenovacion(v);
     const gestionada = !!estado || (v.renovLog||[]).length>0 || conGestion.has(v.id);
-    const periodos = v.vigenciaFin.slice(0,7)===mes ? [res.anio, res.mes] : [res.anio];
+    const m = v.vigenciaFin.slice(0,7), periodos = [];
+    if(m.slice(0,4)===anio) periodos.push(res.anio);
+    if(m===mes) periodos.push(res.mes);
+    if(m===mesSig) periodos.push(res.siguiente);
     periodos.forEach(p=>{
       p.vencen++;
       if(gestionada) p.gestionadas++; else p.sinGestionar.push(v);
@@ -42,7 +48,7 @@ function resumenRenovacionesGestionadas(filtro){
       if(estado==='no_renueva') p.noRenuevan++;
     });
   });
-  [res.mes, res.anio].forEach(p=>{
+  [res.mes, res.anio, res.siguiente].forEach(p=>{
     p.pct = p.vencen ? Math.round(p.renovadas / p.vencen * 100) : null;
     p.pctGestion = p.vencen ? Math.round(p.gestionadas / p.vencen * 100) : null;
     p.sinGestionar.sort((a,b)=> (a.vigenciaFin||'').localeCompare(b.vigenciaFin||''));
