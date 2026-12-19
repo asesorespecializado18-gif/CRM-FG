@@ -282,7 +282,7 @@ function viewDashboard(){
   const ventasSegCob = misVentas(state.ventas).filter(ventaSeguroActiva);
   const ymPrev = (()=>{ const d = new Date(hoy.getFullYear(), hoy.getMonth()-1, 1); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`; })();
   const sumarMeses = (anio, hastaMes)=>{ const r = { PEN:0, USD:0 }; for(let m=1; m<=hastaMes; m++){ const c = cobradoEnMes(ventasSegCob, `${anio}-${String(m).padStart(2,'0')}`); r.PEN += c.PEN; r.USD += c.USD; } return r; };
-  const porCobrarDe = lista=>{ const r = { PEN:0, USD:0 }; lista.forEach(v=>{ if(v.estadoCobroFG==='cobrado') return; const falta = Math.max(0, comisionFG(v) - Math.max(0, totalPagado(v))); r[v.moneda==='USD'?'USD':'PEN'] += falta; }); return r; };
+  const porCobrarDe = lista=>{ const r = { PEN:0, USD:0 }; lista.forEach(v=>{ r[v.moneda==='USD'?'USD':'PEN'] += saldoCobro(v); }); return r; };
   const ventasMesSeg = state.ventas.filter(v=> ventaSeguroActiva(v) && monthKey(v.fechaVenta)===curKey);
   const ventasAnioSeg = state.ventas.filter(v=> ventaSeguroActiva(v) && (v.fechaVenta||'').slice(0,4)===String(hoy.getFullYear()));
   const mesAnteriorLabel = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'][(hoy.getMonth()+11)%12];
@@ -295,7 +295,7 @@ function viewDashboard(){
   const totalTareas = alertas.cuotasAtrasadas.length + alertas.porVencer.length + cumples.length;
   const diasRespaldo = diasDesdeUltimoRespaldo();
   const umbralAlertaCobro = state.diasAlertaCobro || 45;
-  const atrasadosCobroDashboard = misVentas(state.ventas).filter(v=> ventaSeguroActiva(v) && (v.estadoCobroFG||'pendiente')==='pendiente' && Math.max(0, daysUntil(v.fechaVenta)*-1) >= umbralAlertaCobro);
+  const atrasadosCobroDashboard = misVentas(state.ventas).filter(v=> ventaSeguroActiva(v) && (diasComisionSinCobro(v)||0) >= umbralAlertaCobro);
   const presupuestoBeneficiosDash = state.presupuestoBeneficiosMensual || 500;
   const gratisEsteMesDash = [];
   state.ventas.filter(v=>ventaActiva(v)).forEach(v=> (v.beneficios||[]).forEach(b=>{ if((v.fechaVenta||'').slice(0,7)===todayISO().slice(0,7)) gratisEsteMesDash.push(b); }));

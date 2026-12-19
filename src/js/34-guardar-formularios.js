@@ -297,9 +297,16 @@ function wireModal(){
       if(tipo==='porcentaje') monto = total*val/100; else if(tipo==='fijo') monto = val;
       const fm = n => fmtMonedaVal(n, monedaSel.value);
       comisionAsesorValorEl.textContent = tipo==='ninguna' ? 'S/ 0.00' : fm(monto);
-      let txt = tipo==='ninguna' ? 'Esta venta no genera comisión a un asesor.' : `Margen para FG: ${fm(comisionFGActual-monto)}`;
-      if(monedaSel.value==='USD') txt += ` (equiv. ${fmtMoney((comisionFGActual-monto)*(Number(state.tipoCambio)||1))} al TC actual)`;
+      // Reparto: el % del asesor se aplica sobre la comisión 100 %, pero sale de la parte de FG (nunca puede pasarla)
+      let txt;
+      if(tipo==='ninguna') txt = 'Esta venta no genera comisión a un asesor.';
+      else if(esSeguro(prodSel.value)) txt = `Comisión 100 %: ${fm(total)} · FG recibe (${pctFG} %): ${fm(comisionFGActual)} · Asesor${tipo==='porcentaje'?` (${val} % de ${fm(total)})`:''}: ${fm(monto)} · Le queda a FG: ${fm(comisionFGActual-monto)} (sin IGV)`;
+      else txt = `Margen para FG: ${fm(comisionFGActual-monto)}`;
+      if(tipo!=='ninguna' && monedaSel.value==='USD') txt += ` (equiv. ${fmtMoney((comisionFGActual-monto)*(Number(state.tipoCambio)||1))} al TC actual)`;
+      const excede = tipo!=='ninguna' && esSeguro(prodSel.value) && ((tipo==='porcentaje' && val>pctFG) || monto > comisionFGActual + 0.005);
+      if(excede) txt = `⚠ La comisión del asesor no puede ser mayor que la parte de FG (${pctFG} % = ${fm(comisionFGActual)}). ` + txt;
       hint.textContent = txt;
+      hint.style.color = excede ? 'var(--danger)' : '';
       updateIGVHint();
       actualizarComparacionRenovacion();
       autoCronograma();
@@ -1028,6 +1035,15 @@ function wireModal(){
       if(data.soatVigenciaInicio && data.soatVigenciaFin && data.soatVigenciaFin <= data.soatVigenciaInicio){ irAPestanaModal('poliza'); const el=document.getElementById('mSoatFin'); if(el) el.style.borderColor='var(--danger)'; mostrarErrorModal(`El fin de vigencia del SOAT (${fmtDate(data.soatVigenciaFin)}) debe ser posterior a su inicio (${fmtDate(data.soatVigenciaInicio)}).`); return; }
       const requiereComisionAhora = modoComisionAseguradora==='fijo' || editing.calculoComision;
       if(requiereComisionAhora && (!data.comisionTotal || data.comisionTotal<=0)){ irAPestanaModal('comisiones'); mostrarErrorModal('Falta ingresar un monto de Comisión válido, mayor a 0 (pestaña "Comisiones").'); return; }
+      // El asesor cobra de la parte de FG: su % (sobre la comisión 100 %) nunca puede pasar el % de FG (máx. 70 %).
+      // Una venta antigua que ya venía así se puede guardar si no se tocó la comisión del asesor.
+      if(esSeguro(data.tipoProducto) && data.tipoComisionAsesor!=='ninguna'){
+        const pctFGv = Number(data.porcentajeFG)||70, cfg = (Number(data.comisionTotal)||0)*pctFGv/100;
+        const excede = (data.tipoComisionAsesor==='porcentaje' && (Number(data.valorComisionAsesor)||0) > pctFGv) || (data.tipoComisionAsesor==='fijo' && cfg>0 && (Number(data.valorComisionAsesor)||0) > cfg + 0.005);
+        const previa = editing.id ? state.ventas.find(x=>x.id===editing.id) : null;
+        const sinCambios = previa && previa.tipoComisionAsesor===data.tipoComisionAsesor && Number(previa.valorComisionAsesor||0)===Number(data.valorComisionAsesor||0) && Number(previa.porcentajeFG||70)===pctFGv && Math.abs((Number(previa.comisionTotal)||0)-(Number(data.comisionTotal)||0))<0.005;
+        if(excede && !sinCambios){ irAPestanaModal('comisiones'); mostrarErrorModal(`La comisión del asesor no puede ser mayor que la parte de FG (${pctFGv} %${cfg>0?' = '+fmtMonedaVal(cfg, data.moneda):''}). Revisa el % o el monto del asesor (pestaña "Comisiones").`); return; }
+      }
       if(data.numeroPoliza){
         // un endoso o una renovación del mismo cliente comparten el N° de la póliza: no es un error
         const polizaDuplicada = state.ventas.find(v=> v.id!==editing.id && v.numeroPoliza && String(v.numeroPoliza).trim().toLowerCase()===String(data.numeroPoliza).trim().toLowerCase()

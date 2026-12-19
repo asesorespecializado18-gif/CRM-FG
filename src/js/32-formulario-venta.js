@@ -341,7 +341,7 @@ function modalVenta(){
     ${esAsesorSesion() ? `<p class="modal-hint">Tu comisión la define el administrador después de revisar la venta.</p>` : ''}
     <div class="field-row">
       <div class="field"><label>Comisión al asesor</label><select id="mTipoComAsesor" style="width:100%;" ${esAsesorSesion()?'disabled':''}>
-        <option value="porcentaje" ${v.tipoComisionAsesor==='porcentaje'?'selected':''}>% del total</option>
+        <option value="porcentaje" ${v.tipoComisionAsesor==='porcentaje'?'selected':''}>% de la comisión 100 % (máx. el % de FG)</option>
         <option value="fijo" ${v.tipoComisionAsesor==='fijo'?'selected':''}>Monto fijo (misma moneda de la venta)</option>
         <option value="ninguna" ${v.tipoComisionAsesor==='ninguna'?'selected':''}>Sin comisión a asesor</option>
       </select></div>

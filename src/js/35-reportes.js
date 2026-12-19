@@ -47,7 +47,7 @@ function datosReporteMensual(ym){
   const res = resumenComisiones(ventasMes);
   const cob = cobradoEnMes(state.ventas.filter(ventaSeguroActiva), ym);
   const porCobrar = { PEN:0, USD:0 };
-  ventasMes.forEach(v=>{ if(v.estadoCobroFG==='cobrado') return; porCobrar[v.moneda==='USD'?'USD':'PEN'] += Math.max(0, comisionFG(v) - Math.max(0, totalPagado(v))); });
+  ventasMes.forEach(v=>{ porCobrar[v.moneda==='USD'?'USD':'PEN'] += saldoCobro(v); });
   const comisiones = {
     total: repSumar(ventasMes, v=> v.comisionTotal),
     fg: { PEN: res.fgPEN, USD: res.fgUSD },

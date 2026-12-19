@@ -609,7 +609,7 @@ function cobradoEnMes(ventas, ym){
       let hay = false;
       pagos.forEach(p=>{ if((p.fecha||'').slice(0,7)===ym){ r[(p.moneda||v.moneda)==='USD'?'USD':'PEN'] += Number(p.monto)||0; hay = true; } });
       if(hay) r.ventas.push(v);
-    } else if(v.estadoCobroFG==='cobrado' && (v.fechaCobroFG||'').slice(0,7)===ym){
+    } else if(estadoCobro(v)==='cobrado' && (v.fechaCobroFG||'').slice(0,7)===ym){
       r[v.moneda==='USD'?'USD':'PEN'] += comisionFG(v); r.ventas.push(v);
     }
   });
@@ -628,8 +628,57 @@ function registrarPagoComision(v, pago){
   if(pagoYaExiste(v, pago)) return false;
   v.pagosComision.push(Object.assign({ id: uid(), fecha: pago.fecha, monto, moneda: pago.moneda || v.moneda || 'PEN', reporte: pago.reporte || '', nota: pago.nota || '' }, pago.ref ? { ref: pago.ref } : {}));
   v.pagosComision.sort((a,b)=> (a.fecha||'').localeCompare(b.fecha||''));
-  if(monto>0 && v.estadoCobroFG!=='cobrado'){ v.estadoCobroFG = 'cobrado'; v.fechaCobroFG = pago.fecha; }
+  sincronizarEstadoCobro(v);
   return true;
+}
+// ---- Estado de cobro a Alta: pendiente, parcial o cobrado ----
+// Antes una venta pasaba a «cobrado» con el primer pago, aunque fuera una sola cuota. Ahora se compara lo pagado
+// (en la moneda de la venta) con la comisión FG esperada. Unos céntimos o una diferencia menor al 2 % se aceptan.
+// «Dar por cobrado» (cobroCerrado) cierra una venta con diferencia aceptada; sin pagos registrados se respeta el estado
+// guardado (las marcas manuales antiguas siguen igual).
+function pagadoMismaMoneda(v){ const m = v.moneda==='USD' ? 'USD' : 'PEN'; return pagosDe(v).filter(p=> ((p.moneda||v.moneda)==='USD' ? 'USD' : 'PEN')===m).reduce((s,p)=> s + (Number(p.monto)||0), 0); }
+function toleranciaCobro(esperado){ return Math.max(1, (Number(esperado)||0) * 0.02); }
+function estadoCobro(v){
+  if(v.cobroCerrado) return 'cobrado';
+  const pagos = pagosDe(v);
+  if(!pagos.length) return v.estadoCobroFG==='cobrado' ? 'cobrado' : 'pendiente';
+  const pagado = pagadoMismaMoneda(v), esperado = comisionFG(v);
+  if(pagado <= 0.005) return pagos.some(p=>(Number(p.monto)||0)>0) ? 'cobrado' : 'pendiente'; // solo pagos en otra moneda: no se puede comparar
+  if(!(esperado > 0)) return 'cobrado';
+  return pagado >= esperado - toleranciaCobro(esperado) ? 'cobrado' : 'parcial';
+}
+// Lo que falta cobrar a Alta de esta venta (0 si ya está cobrada)
+function saldoCobro(v){
+  if(estadoCobro(v)==='cobrado') return 0;
+  return Math.max(0, comisionFG(v) - Math.max(0, pagadoMismaMoneda(v)));
+}
+// Diferencia entre lo pagado y lo esperado (negativa = falta, positiva = pagó de más). null si no hay pagos que comparar.
+function diferenciaCobro(v){
+  if(!pagosDe(v).length) return null;
+  return Math.round((pagadoMismaMoneda(v) - comisionFG(v))*100)/100;
+}
+// ¿Alta pagó distinto de lo esperado? Las pólizas en cuotas con cobro parcial no cuentan (Alta paga a medida que el cliente paga),
+// ni las que ya se dieron por cobradas con su motivo.
+function tieneDiferenciaCobro(v){
+  const dif = diferenciaCobro(v);
+  if(dif===null || v.cobroCerrado || Math.abs(dif) <= toleranciaCobro(comisionFG(v))) return false;
+  if(dif<0 && v.formaPago && v.formaPago!=='contado') return false;
+  return true;
+}
+const ETIQUETA_COBRO = { pendiente:'Pendiente', parcial:'Cobro parcial', cobrado:'Cobrado' };
+const CLASE_COBRO = { pendiente:'pill-red', parcial:'pill-gold', cobrado:'pill-green' };
+// Guarda el estado calculado en la venta (para respaldos y otras pantallas). La fecha de cobro es la del pago que completó la comisión.
+function sincronizarEstadoCobro(v){
+  const estado = estadoCobro(v);
+  if(!pagosDe(v).length && !v.cobroCerrado) return estado;
+  if(estado==='cobrado'){
+    if(v.estadoCobroFG!=='cobrado' || !v.fechaCobroFG){
+      const fechas = pagosDe(v).map(p=>p.fecha).filter(Boolean).sort();
+      v.fechaCobroFG = v.cobroCerradoFecha && v.cobroCerrado ? v.cobroCerradoFecha : (fechas.at(-1) || todayISO());
+    }
+  } else v.fechaCobroFG = '';
+  v.estadoCobroFG = estado;
+  return estado;
 }
 function comisionEmpresa(v){ return comisionFG(v) - comisionAsesor(v); }
 function comisionTotalSoles(v){ return v.moneda==='USD' ? (Number(v.comisionTotal)||0)*(Number(state.tipoCambio)||1) : (Number(v.comisionTotal)||0); }
@@ -703,9 +752,11 @@ const claseTipoVenta = t => t==='nueva' ? 'pill-green' : t==='anulacion' ? 'pill
 function ventaSeguroActiva(v){ return ventaActiva(v) && esSeguro(v.tipoProducto); }
 // Días que la comisión de FG lleva sin cobrarse a la aseguradora, contados desde el inicio de vigencia (null si ya se cobró o no aplica).
 // La misma regla alimenta el resumen de colores de Comisiones y las alertas de la Bitácora 360.
+// Si ya pagó una parte (cuotas, SCTR mensual), se cuenta desde el último pago recibido.
 function diasComisionSinCobro(v){
-  if(!ventaSeguroActiva(v) || (v.estadoCobroFG||'pendiente')==='cobrado') return null;
-  const f = v.vigenciaInicio || v.fechaVenta;
+  if(!ventaSeguroActiva(v) || estadoCobro(v)==='cobrado') return null;
+  const ultimoPago = pagosDe(v).filter(p=>(Number(p.monto)||0)>0 && p.fecha).map(p=>p.fecha).sort().at(-1);
+  const f = ultimoPago || v.vigenciaInicio || v.fechaVenta;
   return f ? Math.max(0, -daysUntil(f)) : null;
 }
 

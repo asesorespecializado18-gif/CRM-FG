@@ -1,5 +1,6 @@
 // ---------------- Pagos de comisión de una venta ----------------
-function abrirPagosVenta(ventaId){
+function abrirPagosVenta(ventaId, opciones){
+  const opc = opciones || {};
   const v = state.ventas.find(x=>x.id===ventaId);
   if(!v) return;
   const cli = state.clientes.find(c=>c.id===v.clienteId);
@@ -9,7 +10,7 @@ function abrirPagosVenta(ventaId){
   ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:9999;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:24px 12px;';
   const pintar = ()=>{
     const pagos = pagosDe(v);
-    const esperado = comisionFG(v), pagado = totalPagado(v);
+    const esperado = comisionFG(v), pagado = totalPagado(v), estado = estadoCobro(v), saldo = saldoCobro(v), dif = diferenciaCobro(v);
     ov.innerHTML = `
       <div class="card" style="max-width:720px;width:100%;padding:20px;background:var(--bg,#fff);">
         <h2 style="margin:0 0 4px;">💵 Pagos de comisión — ${folioV(v.folio)}</h2>
@@ -17,8 +18,11 @@ function abrirPagosVenta(ventaId){
         <div style="display:flex;gap:18px;flex-wrap:wrap;margin-bottom:12px;">
           <div><div class="hint">Comisión FG esperada (CRM)</div><div class="num" style="font-weight:700;">${fmtMonedaVal(esperado, v.moneda)}</div></div>
           <div><div class="hint">Total pagado</div><div class="num" style="font-weight:700;">${fmtMonedaVal(pagado, v.moneda)}</div></div>
-          <div><div class="hint">Estado de cobro</div><div><span class="pill ${v.estadoCobroFG==='cobrado'?'pill-green':'pill-red'}">${v.estadoCobroFG==='cobrado'?'Cobrado '+fmtDate(v.fechaCobroFG):'Pendiente'}</span></div></div>
+          <div><div class="hint">Saldo por cobrar</div><div class="num" style="font-weight:700;">${fmtMonedaVal(saldo, v.moneda)}</div></div>
+          <div><div class="hint">Estado de cobro</div><div><span class="pill ${CLASE_COBRO[estado]}">${ETIQUETA_COBRO[estado]}${estado==='cobrado'&&v.fechaCobroFG?' '+fmtDate(v.fechaCobroFG):''}</span></div></div>
         </div>
+        <p class="hint" style="margin:0 0 10px;">Registra cada pago <b>sin IGV</b>, tal como viene en el reporte de Alta. El IGV de tu factura a Alta no es comisión: se declara a SUNAT. La venta pasa a «Cobrado» cuando lo pagado llega a la comisión esperada (se acepta una diferencia de hasta 2 % o ${fmtMonedaVal(1, v.moneda)}).</p>
+        ${v.cobroCerrado ? `<div style="background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:12.5px;">✔ Dado por cobrado el ${fmtDate(v.cobroCerradoFecha)}${v.cobroCerradoPor?' por '+escHTML(v.cobroCerradoPor):''}${dif!==null?` con una diferencia de ${fmtMonedaVal(dif, v.moneda)}`:''}${v.cobroCerradoNota?' — '+escHTML(v.cobroCerradoNota):''}. ${editable?'<a href="#" id="pgReabrir">Reabrir el cobro</a>':''}</div>` : (editable && estado==='parcial' ? `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;font-size:12.5px;"><span>¿Alta ya no pagará más (por ejemplo, la tasa real era menor)?</span><input type="text" id="pgNotaCierre" placeholder="Motivo de la diferencia" style="flex:1;min-width:180px;"><button class="btn btn-sm" id="pgCerrarCobro">Dar por cobrado</button></div>` : '')}
         <div style="border:1px solid var(--border);border-radius:8px;overflow:auto;max-height:300px;"><table>
           <thead><tr><th>Fecha</th><th>Monto</th><th>Reporte / detalle</th><th></th></tr></thead>
           <tbody>${pagos.length ? pagos.map(p=>`<tr><td>${fmtDate(p.fecha)}</td><td class="num" style="${(Number(p.monto)||0)<0?'color:#B8483A;':''}">${fmtMonedaVal(p.monto, p.moneda||v.moneda)}</td><td>${(p.reporte||'')}${p.nota?' — '+p.nota:''}</td><td>${editable?`<button class="btn btn-ghost btn-sm" data-borrar-pago="${p.id}" title="Eliminar este pago">✕</button>`:''}</td></tr>`).join('') : '<tr class="empty-row"><td colspan="4">Todavía no hay pagos registrados para esta venta.</td></tr>'}</tbody>
@@ -26,7 +30,7 @@ function abrirPagosVenta(ventaId){
         ${editable ? `<div class="panel-title" style="margin-top:14px;">Registrar un pago</div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;">
           <div class="field"><label>Fecha</label><input type="date" id="pgFecha" value="${todayISO()}"></div>
-          <div class="field"><label>Monto (negativo si es extorno)</label><input type="number" step="0.01" id="pgMonto" style="width:130px;"></div>
+          <div class="field"><label>Monto (negativo si es extorno)</label><input type="number" step="0.01" id="pgMonto" style="width:130px;" value="${opc.montoSugerido>0 && !pagos.some(p=>p.fecha===todayISO() && Math.abs((Number(p.monto)||0)-opc.montoSugerido)<0.005) ? (Math.round(opc.montoSugerido*100)/100) : ''}"></div>
           <div class="field"><label>Moneda</label><select id="pgMoneda"><option value="PEN" ${v.moneda!=='USD'?'selected':''}>S/</option><option value="USD" ${v.moneda==='USD'?'selected':''}>US$</option></select></div>
           <div class="field" style="flex:1;min-width:160px;"><label>Reporte / detalle</label><input type="text" id="pgReporte" placeholder="Ej.: Reporte Alta 30/09/2026, cuota 3"></div>
           <button class="btn btn-primary" id="pgAgregar">Agregar pago</button>
@@ -34,10 +38,26 @@ function abrirPagosVenta(ventaId){
         <div style="display:flex;justify-content:flex-end;margin-top:14px;"><button class="btn btn-ghost" id="pgCerrar">Cerrar</button></div>
       </div>`;
     ov.querySelector('#pgCerrar').onclick = cerrar;
+    const btnCerrarCobro = ov.querySelector('#pgCerrarCobro'); if(btnCerrarCobro) btnCerrarCobro.onclick = ()=>{
+      const nota = ov.querySelector('#pgNotaCierre').value.trim();
+      if(!nota){ alert('Escribe el motivo de la diferencia (por ejemplo: «tasa real 15 %»).'); return; }
+      v.cobroCerrado = true; v.cobroCerradoNota = nota; v.cobroCerradoFecha = todayISO(); v.cobroCerradoPor = (sesionEfectiva()||{}).nombre || (sesionUsuario&&sesionUsuario.rol==='admin'?'Administrador':'');
+      v.fechaCobroFG = ''; sincronizarEstadoCobro(v);
+      registrarAuditoria('editar', 'venta', v.id, `Cobro de comisión ${folioV(v.folio)} dado por cobrado con diferencia de ${fmtMonedaVal(diferenciaCobro(v)||0, v.moneda)}: ${nota}`);
+      save(); pintar();
+    };
+    const lnkReabrir = ov.querySelector('#pgReabrir'); if(lnkReabrir) lnkReabrir.onclick = (e)=>{
+      e.preventDefault();
+      delete v.cobroCerrado; delete v.cobroCerradoNota; delete v.cobroCerradoFecha; delete v.cobroCerradoPor;
+      v.estadoCobroFG = 'pendiente'; v.fechaCobroFG = ''; sincronizarEstadoCobro(v);
+      registrarAuditoria('editar', 'venta', v.id, `Cobro de comisión ${folioV(v.folio)} reabierto`);
+      save(); pintar();
+    };
     ov.querySelectorAll('[data-borrar-pago]').forEach(b=> b.onclick = ()=>{
       const p = pagosDe(v).find(x=>x.id===b.dataset.borrarPago);
       if(!p || !confirm(`¿Eliminar el pago de ${fmtMonedaVal(p.monto, p.moneda||v.moneda)} del ${fmtDate(p.fecha)}?`)) return;
       v.pagosComision = pagosDe(v).filter(x=>x.id!==p.id);
+      sincronizarEstadoCobro(v);
       registrarAuditoria('editar', 'venta', v.id, `Pago de comisión eliminado ${folioV(v.folio)}: ${fmtMonedaVal(p.monto, p.moneda||v.moneda)} del ${fmtDate(p.fecha)}`);
       save(); pintar();
     });

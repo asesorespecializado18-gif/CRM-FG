@@ -231,7 +231,7 @@ function abrirConciliacionAlta(){
     const monto = linea.monto;
     const yaRegistrado = monto!=null && pagoYaExiste(v, { fecha, monto });
     const esNegativo = monto!=null ? monto<0 : info.extorno;
-    return { yaRegistrado, esNegativo, yaCobrado: v.estadoCobroFG==='cobrado' };
+    return { yaRegistrado, esNegativo, yaCobrado: estadoCobro(v)==='cobrado' };
   };
   const estadoCorp = (f, fecha)=>{
     const op = f.opciones.find(o=> o.v.id===f.sel) || null;
@@ -311,6 +311,7 @@ function abrirConciliacionAlta(){
       const pills = [];
       if(e.yaRegistrado) pills.push('<span class="pill pill-gray">Pago ya registrado</span>');
       else if(e.yaCobrado) pills.push(`<span class="pill pill-green">Cobrado ${fmtDate(v.fechaCobroFG)}</span>`);
+      else if(estadoCobro(v)==='parcial') pills.push(`<span class="pill pill-gold" title="Ya recibió una parte; falta el resto">Cobro parcial · falta ${fmtMonedaVal(saldoCobro(v), v.moneda)}</span>`);
       else pills.push('<span class="pill pill-gold">Pendiente</span>');
       if(e.esNegativo) pills.push('<span class="pill pill-red" title="En el reporte aparece con monto negativo">Extorno</span>');
       const pendCalc = ventaPendienteCalculo(v);
@@ -378,21 +379,22 @@ function abrirConciliacionAlta(){
     if(!total){ alert('No marcaste ninguna línea.'); return; }
     if(!confirm(`Se registrarán ${total} pago(s) de comisión con fecha ${fmtDate(fecha)}. ¿Continuar?`)) return;
     const completar = completarActivo();
-    let pagos = 0, cobradas = 0, calculadas = 0;
+    let pagos = 0, cobradas = 0, calculadas = 0, parciales = 0;
     const folios = new Set();
     const aplicar = (v, pago, sinMonto)=>{
-      const estaba = v.estadoCobroFG==='cobrado';
+      const estaba = estadoCobro(v)==='cobrado';
       if(completar && pago && pago.monto>0 && completarCalculoConPago(v, pago.monto, pago.moneda)) calculadas++;
       if(pago){ if(registrarPagoComision(v, pago)) pagos++; }
       else if(sinMonto && !estaba){ v.estadoCobroFG = 'cobrado'; v.fechaCobroFG = fecha; }
-      if(!estaba && v.estadoCobroFG==='cobrado') cobradas++;
+      if(!estaba && estadoCobro(v)==='cobrado') cobradas++;
+      else if(!estaba && estadoCobro(v)==='parcial' && !folios.has(folioV(v.folio))) parciales++;
       folios.add(folioV(v.folio));
     };
     mod.forEach(({ v, linea })=> aplicar(v, linea.monto!=null ? { fecha, monto: linea.monto, moneda: linea.moneda, reporte: `Reporte Alta ${fmtDate(fecha)}` } : null, true));
     corp.forEach(({ f, e })=> aplicar(e.v, { fecha, monto: f.l.monto, moneda: f.l.moneda, reporte: `Reporte Alta ${fmtDate(fecha)} — Fact. ${f.l.factura}`, ref: refLineaCorp(fecha, f.l) }, false));
     registrarAuditoria('editar', 'venta', (mod[0]||{}).v ? mod[0].v.id : corp[0].e.v.id, `Conciliación reporte Alta ${fmtDate(fecha)}: ${pagos} pago(s) registrados, ${cobradas} venta(s) pasaron a cobradas${calculadas?`, ${calculadas} comisión(es) calculada(s)`:''} (${Array.from(folios).join(', ')})`);
     save(); cerrar(); render();
-    alert(`Listo: ${pagos} pago(s) registrados y ${cobradas} venta(s) marcadas como cobradas (fecha ${fmtDate(fecha)}).${calculadas?` ${calculadas} venta(s) quedaron con su comisión calculada.`:''}`);
+    alert(`Listo: ${pagos} pago(s) registrados y ${cobradas} venta(s) quedaron cobradas completas (fecha ${fmtDate(fecha)}).${parciales?` ${parciales} venta(s) tienen cobro parcial: aún falta parte de la comisión.`:''}${calculadas?` ${calculadas} venta(s) quedaron con su comisión calculada.`:''}`);
   };
 }
 

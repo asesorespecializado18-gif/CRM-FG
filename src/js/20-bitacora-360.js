@@ -107,8 +107,9 @@ function b360CasoVenta(v, hoy){
       'Confirmar el pago de las cuotas con la aseguradora', hoy);
   }
   const d0 = diasComisionSinCobro(v);
-  if(d0!==null && d0>45) add(d0>90?'urgente':'seguimiento','Comisiones','Comisión sin pago registrado', v.vigenciaInicio || v.fechaVenta, d0,
-    `Comisión sin pago registrado (${d0} días desde el inicio de vigencia)`, 'Reclamar la comisión en la liquidación de Alta', hoy);
+  const parcialCom = estadoCobro(v)==='parcial';
+  if(d0!==null && d0>45) add(d0>90?'urgente':'seguimiento','Comisiones', parcialCom ? 'Comisión cobrada en parte' : 'Comisión sin pago registrado', v.vigenciaInicio || v.fechaVenta, d0,
+    parcialCom ? `Falta cobrar ${fmtMonedaVal(saldoCobro(v), v.moneda)} (${d0} días desde el último pago)` : `Comisión sin pago registrado (${d0} días desde el inicio de vigencia)`, 'Reclamar la comisión en la liquidación de Alta', hoy);
   if(!v.numeroPoliza){ caso.pend.push('Falta número de póliza'); caso.sem = b360Peor(caso.sem, 'seguimiento'); }
   if(/APROXIMADO/.test(v.notas||'')) caso.pend.push('Prima y/o vigencia aproximadas: corregir con la póliza');
   return caso;
