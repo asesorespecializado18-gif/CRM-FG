@@ -14,7 +14,7 @@ function abrirPagosVenta(ventaId, opciones){
     ov.innerHTML = `
       <div class="card" style="max-width:720px;width:100%;padding:20px;background:var(--bg,#fff);">
         <h2 style="margin:0 0 4px;">💵 Pagos de comisión — ${folioV(v.folio)}</h2>
-        <p class="hint" style="margin:0 0 12px;">${cli?cli.nombre:''} · ${v.aseguradora||''} · Póliza ${v.numeroPoliza||'—'} · ${prodLabel(v.tipoProducto)}</p>
+        <p class="hint" style="margin:0 0 12px;">${cli?escHTML(cli.nombre):''} · ${escHTML(v.aseguradora||'')} · Póliza ${v.numeroPoliza?escHTML(v.numeroPoliza):'—'} · ${prodLabel(v.tipoProducto)}</p>
         <p class="hint" style="margin:-6px 0 12px;">Comisión 100 %: ${fmtMonedaVal(v.comisionTotal, v.moneda)} · FG recibe ${Number(v.porcentajeFG)||70} %: ${fmtMonedaVal(esperado, v.moneda)}${v.tipoComisionAsesor && v.tipoComisionAsesor!=='ninguna' ? ` · Asesor: ${fmtMonedaVal(comisionAsesor(v), v.moneda)}` : ''}${editable ? ' · <a href="#" id="pgEditarCalculo">Editar cálculo</a>' : ''}</p>
         ${editable && estado==='cobrado' && !pagos.length && !v.cobroCerrado ? `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;font-size:12.5px;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:8px 12px;"><span>Marcada cobrada a mano, sin pagos registrados. Fecha de cobro:</span><input type="date" id="pgFechaManual" value="${v.fechaCobroFG||''}"><button class="btn btn-ghost btn-sm" id="pgMarcarPendiente">Marcar pendiente</button></div>` : ''}
         <div style="display:flex;gap:18px;flex-wrap:wrap;margin-bottom:12px;">

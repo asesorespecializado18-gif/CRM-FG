@@ -41,7 +41,8 @@ function filteredCobro(){
   if(filtroCobroAseg!=='todas') rows = rows.filter(v=> (v.aseguradora||'Sin especificar')===filtroCobroAseg);
   const q = normTxtSimple(filtroCobroTexto);
   if(q){
-    rows = rows.filter(v=>{ const cli = state.clientes.find(c=>c.id===v.clienteId);
+    const cliPorId = new Map(state.clientes.map(c=>[c.id,c]));
+    rows = rows.filter(v=>{ const cli = cliPorId.get(v.clienteId);
       return [cli&&cli.nombre, cli&&cli.documento, v.numeroPoliza, folioV(v.folio), v.vehPlaca].some(x=> normTxtSimple(x).includes(q)); });
   }
   // lo pendiente, lo más atrasado primero; lo cobrado, lo más reciente primero
@@ -108,7 +109,7 @@ function viewCobroComisiones(){
     porAseguradora[key].maxDias = Math.max(porAseguradora[key].maxDias, diasComisionSinCobro(v)||0);
   });
   const aseguradorasOrdenadas = Object.entries(porAseguradora).sort((a,b)=>b[1].maxDias-a[1].maxDias);
-  const pillDias = d => d>90 ? `<span class="pill pill-red">${d} días</span>` : d>45 ? `<span class="pill pill-gold">${d} días</span>` : `<span class="pill pill-gray">${d} días</span>`;
+  const pillDias = d => d>90 ? `<span class="pill pill-red">${d} días</span>` : d>umbral ? `<span class="pill pill-gold">${d} días</span>` : `<span class="pill pill-gray">${d} días</span>`;
   const aseguradorasTodas = Array.from(new Set(todasSeguro.map(v=>v.aseguradora||'Sin especificar'))).sort((a,b)=>a.localeCompare(b,'es'));
 
   // ---- Tabla ----
@@ -119,7 +120,7 @@ function viewCobroComisiones(){
   const estadoPill = v => { const e = estadoCobro(v), d = diasComisionSinCobro(v)||0;
     if(e==='cobrado') return `<span class="pill pill-green">Cobrado${v.fechaCobroFG?' '+fmtDate(v.fechaCobroFG):''}</span>`;
     if(d>90) return `<span class="pill pill-red">${e==='parcial'?'Parcial · ':''}más de 90 días</span>`;
-    if(d>45) return `<span class="pill pill-gold">${e==='parcial'?'Parcial · ':''}46 a 90 días</span>`;
+    if(d>umbral) return `<span class="pill pill-gold">${e==='parcial'?'Parcial · ':''}atrasada</span>`;
     return `<span class="pill ${e==='parcial'?'pill-gold':'pill-gray'}">${e==='parcial'?'Cobro parcial':'Pendiente'}</span>`; };
   const masMenu = `<details class="menu-mas" style="position:relative;">
       <summary class="btn" style="list-style:none;cursor:pointer;">Más ▾</summary>
@@ -159,7 +160,7 @@ function viewCobroComisiones(){
         <thead><tr><th>Aseguradora</th><th>Ventas</th><th>Falta cobrar</th><th>Más atrasada</th><th></th></tr></thead>
         <tbody>
           ${aseguradorasOrdenadas.length===0 ? `<tr class="empty-row"><td colspan="5">No falta cobrar nada. ¡Al día!</td></tr>` : aseguradorasOrdenadas.map(([nombre,d])=>`<tr data-aseg-cobro="${escHTML(nombre)}" style="cursor:pointer;${filtroCobroAseg===nombre?'background:var(--primary-soft);':''}" title="Ver las ventas de ${escHTML(nombre)}">
-              <td>${nombre}</td><td class="num">${d.count}</td><td class="num" style="font-weight:600;">${montosDosMonedas(d.PEN, d.USD)}</td><td>${pillDias(d.maxDias)}</td>
+              <td>${escHTML(nombre)}</td><td class="num">${d.count}</td><td class="num" style="font-weight:600;">${montosDosMonedas(d.PEN, d.USD)}</td><td>${pillDias(d.maxDias)}</td>
               <td style="white-space:nowrap;">${puedeDescargar()?`<button class="btn btn-ghost btn-sm" data-estado-cuenta="${escHTML(nombre)}">Estado de cuenta (PDF)</button>`:''}${d.maxDias>=umbral ? `<button class="btn btn-ghost btn-sm" data-recordatorio-correo="${escHTML(nombre)}" style="margin-left:4px;">✉ Recordatorio</button>` : ''}</td></tr>`).join('')}
         </tbody>
       </table>
@@ -176,7 +177,7 @@ function viewCobroComisiones(){
     </div>
     <div class="toolbar">
       <input type="text" id="fCobroTexto" placeholder="Buscar cliente, RUC/DNI, póliza o placa" value="${escHTML(filtroCobroTexto)}" style="min-width:240px;flex:1;max-width:360px;">
-      <select id="fCobroAseg"><option value="todas">Todas las aseguradoras</option>${aseguradorasTodas.map(a=>`<option value="${escHTML(a)}" ${filtroCobroAseg===a?'selected':''}>${a}</option>`).join('')}</select>
+      <select id="fCobroAseg"><option value="todas">Todas las aseguradoras</option>${aseguradorasTodas.map(a=>`<option value="${escHTML(a)}" ${filtroCobroAseg===a?'selected':''}>${escHTML(a)}</option>`).join('')}</select>
       <select id="fCobroMes"><option value="todos">Todos los meses</option>${MESES.map((m,i)=>`<option value="${String(i+1).padStart(2,'0')}" ${filtroCobroMes===String(i+1).padStart(2,'0')?'selected':''}>${m}</option>`).join('')}</select>
       <select id="fCobroAnio"><option value="todos">Todos los años</option>${añosDisponibles.map(a=>`<option value="${a}" ${filtroCobroAnio===a?'selected':''}>${a}</option>`).join('')}</select>
       ${(filtroCobroAseg!=='todas'||filtroCobroTexto||filtroCobroMes!=='todos'||filtroCobroAnio!=='todos') ? '<a href="#" id="lnkLimpiarFiltrosCobro" style="font-size:12.5px;color:var(--primary);">Quitar filtros</a>' : ''}
@@ -185,21 +186,21 @@ function viewCobroComisiones(){
       <table>
         <thead><tr><th>Cliente y póliza</th><th>Aseguradora</th><th title="Comisión FG esperada según el CRM, sin IGV">Esperado</th><th>Pagado</th><th>Saldo</th><th>Días</th><th>Estado</th><th></th></tr></thead>
         <tbody>
-          ${rowsCobro.length===0 ? `<tr class="empty-row"><td colspan="8">No hay ventas en esta vista.</td></tr>` : rowsCobro.map(v=>{
+          ${rowsCobro.length===0 ? `<tr class="empty-row"><td colspan="8">No hay ventas en esta vista.${filtroCobroEstado!=='todas' && cuenta('todas')>0 && (filtroCobroTexto||filtroCobroAseg!=='todas'||filtroCobroMes!=='todos'||filtroCobroAnio!=='todos') ? ` Hay ${cuenta('todas')} en otras pestañas: <a href="#" data-filtro-cobro="todas" style="color:var(--primary);font-weight:600;">ver en «Todas»</a>.` : ''}</td></tr>` : rowsCobro.map(v=>{
             const cli = state.clientes.find(c=>c.id===v.clienteId);
             const estado = estadoCobro(v), cobrado = estado==='cobrado';
             const pagado = pagadoMismaMoneda(v), saldo = saldoCobro(v), dif = diferenciaCobro(v), dias = diasComisionSinCobro(v);
             const notaDif = cobrado && v.cobroCerrado && dif!==null && Math.abs(dif)>0.005 ? `<div class="hint" style="display:block;" title="${escHTML(v.cobroCerradoNota||'Diferencia aceptada')}">dif. ${fmtMonedaVal(dif, v.moneda)} aceptada</div>`
               : (dif!==null && dif>toleranciaCobro(comisionFG(v)) ? `<div class="hint" style="display:block;color:var(--primary);" title="Alta pagó más de lo esperado: revisa la tasa o la prima">pagó ${fmtMonedaVal(dif, v.moneda)} de más</div>` : '');
             return `<tr data-fila-cobro="${v.id}" style="cursor:pointer;" title="Ver pagos y cálculo">
-              <td><div style="font-weight:600;">${cli?cli.nombre:'—'}</div><div class="hint" style="display:block;">${v.numeroPoliza||'Sin N° póliza'} · ${prodLabel(v.tipoProducto)} · <span class="folio">${folioV(v.folio)}</span></div></td>
-              <td>${v.aseguradora||'—'}</td>
+              <td><div style="font-weight:600;">${cli?escHTML(cli.nombre):'—'}</div><div class="hint" style="display:block;">${v.numeroPoliza?escHTML(v.numeroPoliza):'Sin N° póliza'} · ${prodLabel(v.tipoProducto)} · <span class="folio">${folioV(v.folio)}</span></div></td>
+              <td>${v.aseguradora?escHTML(v.aseguradora):'—'}</td>
               <td class="num">${fmtMonedaVal(comisionFG(v), v.moneda)}</td>
               <td class="num">${pagosDe(v).length ? fmtMonedaVal(pagado, v.moneda) : (cobrado ? '<span class="hint" style="display:inline;" title="Marcada cobrada a mano, sin pagos registrados">a mano</span>' : '<span class="hint" style="display:inline;">—</span>')}</td>
               <td class="num" style="font-weight:700;">${cobrado ? '<span class="hint" style="display:inline;font-weight:400;">—</span>' : fmtMonedaVal(saldo, v.moneda)}${notaDif}</td>
               <td class="num">${dias===null ? '—' : dias}</td>
               <td>${estadoPill(v)}</td>
-              <td style="white-space:nowrap;">${cobrado ? `<button class="btn btn-ghost btn-sm" data-pagos-venta="${v.id}">Ver pagos${pagosDe(v).length?` (${pagosDe(v).length})`:''}</button>` : `<button class="btn btn-sm" data-mark-cobrado="${v.id}" title="Registra el pago recibido (el monto que falta ya viene escrito)">Registrar cobro</button>`}</td>
+              <td style="white-space:nowrap;">${cobrado || esAsesorSesion() ? `<button class="btn btn-ghost btn-sm" data-pagos-venta="${v.id}">Ver pagos${pagosDe(v).length?` (${pagosDe(v).length})`:''}</button>` : `<button class="btn btn-sm" data-mark-cobrado="${v.id}" title="Registra el pago recibido (el monto que falta ya viene escrito)">Registrar cobro</button>`}</td>
             </tr>`;
           }).join('')}
         </tbody>
@@ -294,7 +295,7 @@ function wireCobroComisiones(){
   const btnCargasClaude = document.getElementById('btnCargasClaude'); if(btnCargasClaude) btnCargasClaude.onclick = abrirCargasClaude;
   document.querySelectorAll('[data-pagos-venta]').forEach(b=> b.onclick = ()=> abrirPagosVenta(b.dataset.pagosVenta));
   // tarjetas y pestañas: filtran la tabla
-  document.querySelectorAll('[data-filtro-cobro]').forEach(b=> b.onclick = ()=>{ filtroCobroEstado = b.dataset.filtroCobro; render(); });
+  document.querySelectorAll('[data-filtro-cobro]').forEach(b=> b.onclick = (e)=>{ if(e) e.preventDefault(); filtroCobroEstado = b.dataset.filtroCobro; render(); });
   // tocar una aseguradora o una venta (fuera de sus botones)
   const fueraDeBoton = e => !e.target.closest('button, a, input, select');
   document.querySelectorAll('[data-aseg-cobro]').forEach(tr=> tr.onclick = e=>{ if(!fueraDeBoton(e)) return; filtroCobroAseg = filtroCobroAseg===tr.dataset.asegCobro ? 'todas' : tr.dataset.asegCobro; if(filtroCobroEstado==='cobrado') filtroCobroEstado = 'por_cobrar'; render(); const t = document.getElementById('fCobroTexto'); if(t) t.scrollIntoView({block:'center'}); });

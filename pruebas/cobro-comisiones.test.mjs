@@ -170,3 +170,24 @@ test('pantalla más clara: tocar una venta abre sus pagos; menú «Más»; monto
   assert.match(await app.crm(`montosDosMonedas(10, 5)`), /S\/ 10\.00 · US\$ 5\.00/);
   assert.deepEqual(app.errores, []);
 });
+
+test('revisión: búsqueda sin resultados avisa si hay en otras pestañas; el asesor solo ve pagos; nombres con < y " no rompen la tabla', async () => {
+  // v4 está anulada; v1 está en otra pestaña según su estado: buscar algo que solo exista entre las cobradas
+  await app.crm(`(() => { const v = state.ventas.find(x => x.id === 'v1'); window.__est = v.estadoCobroFG; window.__fec = v.fechaCobroFG; v.estadoCobroFG = 'cobrado'; v.fechaCobroFG = '2026-01-10'; filtroCobroEstado = 'por_cobrar'; filtroCobroAseg = 'todas'; filtroCobroTexto = 'POL-001'; tab = 'cobro_comisiones'; render(); return true; })()`);
+  const pagos1 = await app.crm(`(state.ventas.find(x => x.id === 'v1').pagosComision || []).length`);
+  if (pagos1 === 0) {
+    assert.equal(await app.crm(`filteredCobro().length`), 0);
+    await app.pagina.click('.empty-row a[data-filtro-cobro="todas"]');
+    assert.equal(await app.crm('filtroCobroEstado'), 'todas');
+    assert.deepEqual(await app.crm('filteredCobro().map(v => v.id)'), ['v1']);
+  }
+  await app.crm(`(() => { const v = state.ventas.find(x => x.id === 'v1'); v.estadoCobroFG = window.__est; v.fechaCobroFG = window.__fec; filtroCobroTexto = ''; filtroCobroEstado = 'por_cobrar'; return true; })()`);
+  // nombres con caracteres especiales
+  const html = await app.crm(`(() => { const c = state.clientes.find(x => x.id === 'c3'); const antes = c.nombre; c.nombre = 'Ana <b>"X"</b>'; render(); const h = document.querySelector('tr[data-fila-cobro="v5"]').innerHTML; c.nombre = antes; render(); return h; })()`);
+  assert.ok(html.includes('&lt;b&gt;'), 'el nombre se muestra como texto');
+  // asesor (en «Ver como»): ningún botón «Registrar cobro»
+  const r = await app.crm(`(() => { vistaComo = { rol:'asesor', asesorId:'a2', nombre:'Asesor Dos' }; filtroCobroEstado = 'todas'; const h = viewCobroComisiones(); vistaComo = null; filtroCobroEstado = 'por_cobrar'; tab = 'cobro_comisiones'; render(); return { n: (h.match(/data-mark-cobrado=/g)||[]).length, m: (h.match(/data-pagos-venta=/g)||[]).length }; })()`);
+  assert.equal(r.n, 0);
+  assert.ok(r.m > 0);
+  assert.deepEqual(app.errores, []);
+});
