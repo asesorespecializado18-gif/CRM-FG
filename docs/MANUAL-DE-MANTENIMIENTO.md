@@ -7,7 +7,7 @@ Para la persona que mantenga el CRM (programador o encargado técnico). No conti
 | Parte | Dónde |
 |---|---|
 | Sitio web | GitHub Pages, repositorio `CRM-FG`, rama `main`. Cada cambio en `main` se publica solo en unos minutos. |
-| Código | `index.html`: interfaz, estilos y lógica (JavaScript sin compilar, todo dentro de una función principal). |
+| Código | Se edita en **`src/`**, dividido por módulos (estilos, pantallas y funciones). `node herramientas/armar.mjs` junta las partes en `index.html`, que es lo que se publica. Ver `src/LEEME.md`. |
 | Datos | Firebase, proyecto `crm-fg-21ec0` (plan Blaze): **Firestore** (base de datos), **Authentication** (correo y contraseña) y **Storage** (PDF de pólizas). |
 | Tareas automáticas | `.github/workflows/` (ver sección 5). |
 | Scripts | `scripts/`: alertas, respaldo semanal, restaurar respaldo, cargas de Claude. |
@@ -29,9 +29,10 @@ Cada cliente, venta, asesor y siniestro es un documento aparte. Si agrega una co
 
 1. **Nunca borrar ni reescribir datos existentes.** Los registros antiguos deben seguir abriéndose y guardándose igual. Un campo nuevo se agrega solo cuando tiene valor; los antiguos se leen con un valor por defecto, sin migraciones masivas.
 2. Si un dato guardado no está en una lista desplegable, debe conservarse (ver `conservarOpcionesGuardadas`).
-3. Trabaje en una rama, abra un pull request y espere a que las **pruebas automáticas** salgan en verde antes de unirlo a `main`.
-4. Pruebe el cambio con la copia local (sección 3) y, si toca formularios, agregue una prueba de "abrir y guardar sin cambios".
-5. El texto de pantalla va en español simple.
+3. Edite los archivos de `src/` (nunca `index.html` a mano) y ejecute `node herramientas/armar.mjs` antes de subir los cambios; suba `src/` e `index.html` juntos. Las pruebas en GitHub avisan si se olvidó.
+4. Trabaje en una rama, abra un pull request y espere a que las **pruebas automáticas** salgan en verde antes de unirlo a `main`.
+5. Pruebe el cambio con la copia local (sección 3) y, si toca formularios, agregue una prueba de "abrir y guardar sin cambios".
+6. El texto de pantalla va en español simple.
 
 ## 3. Pruebas automáticas
 
