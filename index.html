@@ -9888,7 +9888,9 @@ function modalVenta(){
     ...ventaOrigen, id: undefined, folio: undefined,
     fechaVenta: todayISO(), vigenciaInicio: todayISO(), vigenciaFin: addYears(todayISO(),1),
     tipoVenta: 'renovacion', estadoVenta: 'emitida', estadoComision: 'pendiente', fechaPagoComision: '',
-    estadoCobroFG: 'pendiente', fechaCobroFG: '', numeroPoliza: '', notas: ''
+    estadoCobroFG: 'pendiente', fechaCobroFG: '', numeroPoliza: '', notas: '',
+    // las cuotas son de la póliza nueva: no se copian las del año anterior (el estado de las cuotas no se ve al crear)
+    cronogramaCuotas: [], proximaCuotaFecha: '', cuotasAlDia: true
   } : {
     clienteId: editing.preselectClienteId || '', asesorId: editing.preselectAsesorId || (esAsesorSesion()?sesionEfectiva().asesorId:'') || '', aseguradora: editing.preselectAseguradora || '', canalVenta:'directo', formaPago:'contado',
     tipoProducto: editing.productoFijo || 'seguros_vehiculares', tipoVenta:'nueva', fechaVenta: todayISO(), vigenciaInicio: todayISO(), vigenciaFin: addYears(todayISO(),1),
@@ -9911,6 +9913,7 @@ function modalVenta(){
     ${!editing.id && editing.base && editing.base.modo==='endoso' && !editing.pdfLeido ? (()=>{ const pol = state.ventas.find(x=>x.id===editing.base.ventaId)||{}; return `<div style="background:var(--primary-soft, #E7F0EC);border:1px solid var(--primary);padding:10px 14px;border-radius:8px;margin-bottom:14px;font-size:13px;">Endoso de la póliza <b>${pol.numeroPoliza||''}</b> (${pol.folio?folioV(pol.folio):''}). Ya copié el cliente, la compañía y la comisión. Llena la prima del endoso a mano, o sube su PDF en "Datos de la póliza" y pulsa 🤖.</div>`; })() : ''}
     ${editing.id && esEndoso(v) && v.endosoDeVentaId ? (()=>{ const pol = state.ventas.find(x=>x.id===v.endosoDeVentaId); return pol ? `<p class="hint">Endoso de la póliza ${pol.numeroPoliza||''} (${folioV(pol.folio)}).</p>` : ''; })() : ''}
 
+    <div id="mBorradorAviso" style="display:none;background:#FFF7E0;border:1px solid #E0B84C;padding:10px 14px;border-radius:8px;margin-bottom:14px;font-size:13px;"></div>
     <div id="mValidationError" style="display:none;background:var(--danger-soft);border:1px solid var(--danger);color:var(--danger);padding:10px 14px;border-radius:8px;margin-bottom:14px;font-size:13.5px;font-weight:600;"></div>
 
     <div class="mtabs" style="display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--border);margin-bottom:14px;">
@@ -9921,14 +9924,15 @@ function modalVenta(){
     </div>
 
     <div class="mtab-panel ${editing.calculoComision?'hidden':''}" data-mtab-panel="personales">
-    <div class="panel-title" style="margin-top:0;">1. Datos del cliente</div>
+    <div class="panel-title" style="margin-top:0;">Datos del cliente</div>
     <div class="field" style="position:relative;">
       <label>Cliente *</label>
       <input type="text" id="mClienteBuscar" style="width:100%;" placeholder="Escribe el nombre del cliente…" autocomplete="off" value="${escHTML(v.clienteId ? (state.clientes.find(c=>c.id===v.clienteId)||{}).nombre : '')}">
       <input type="hidden" id="mCliente" value="${escHTML(v.clienteId||'')}">
       <div id="mClienteResultados" style="display:none;position:absolute;z-index:9999;top:100%;left:0;right:0;background:var(--surface);border:1px solid var(--border);border-radius:8px;max-height:220px;overflow-y:auto;box-shadow:0 4px 14px rgba(0,0,0,0.12);"></div>
     </div>
-    <div class="hint">El RUC/DNI, dirección y contacto del cliente se administran desde su ficha en Clientes.</div>
+    <div id="mClienteNuevoBox" style="display:none;background:var(--primary-soft, #E7F0EC);border:1px solid var(--primary);border-radius:8px;padding:10px 14px;margin:6px 0 10px;"></div>
+    <div class="hint">¿Es un cliente nuevo? <a href="#" id="mCrearClienteLink">+ Crear cliente aquí</a> sin salir de la venta. El resto de sus datos (dirección, correo 2, etc.) se completa después en su ficha de Clientes.</div>
     <div class="field-row" style="align-items:flex-end;">
       <div class="field" style="flex:1;"><label>Asesor asignado (vacío = venta directa)</label><select id="mAsesor" style="width:100%;" ${esAsesorSesion()?'disabled':''}><option value="">Venta directa</option>${state.asesores.slice().sort((a,b)=>a.nombre.localeCompare(b.nombre,'es',{sensitivity:'base'})).map(a=>`<option value="${escHTML(a.id)}" ${(esAsesorSesion()?sesionEfectiva().asesorId:v.asesorId)===a.id ? 'selected' : ''}>${a.nombre}</option>`).join('')}</select></div>
       <div class="field" style="flex:0;">${esAsesorSesion() ? '' : `<button type="button" class="btn btn-ghost btn-sm" id="mNuevoAsesor" style="white-space:nowrap;">+ Nuevo asesor</button>`}</div>
@@ -9940,7 +9944,7 @@ function modalVenta(){
     </div>
 
     <div class="mtab-panel hidden" data-mtab-panel="poliza">
-    <div class="panel-title" style="margin-top:0;">2. ${bitDeModal==='asesorias' ? 'Empresa' : 'Aseguradora'}</div>
+    <div class="panel-title" style="margin-top:0;">${bitDeModal==='asesorias' ? 'Empresa' : 'Aseguradora'}</div>
     <div class="field-row" style="align-items:flex-end;">
       <div class="field" style="flex:1;"><label>${bitDeModal==='asesorias' ? 'Empresa' : 'Compañía de seguros'}</label><select id="mAseguradora" style="width:100%;"><option value="">Seleccionar…</option>${(state.aseguradoras||[]).slice().sort((a,b)=>a.localeCompare(b,'es',{sensitivity:'base'})).map(a=>`<option value="${a}" ${v.aseguradora===a?'selected':''}>${a}</option>`).join('')}</select></div>
       <div class="field" style="flex:0;"><button type="button" class="btn btn-ghost btn-sm" id="mNuevaAseguradora" style="white-space:nowrap;">${bitDeModal==='asesorias' ? '+ Nueva empresa' : '+ Nueva compañía'}</button></div>
@@ -9956,7 +9960,7 @@ function modalVenta(){
     </div>
 
     <div class="divider"></div>
-    <div class="panel-title">3. ${esAsesoriaModal ? 'Servicio' : 'Producto'}</div>
+    <div class="panel-title">${esAsesoriaModal ? 'Servicio' : 'Producto'}</div>
     <div class="field-row" style="align-items:flex-end;">
       <div class="field" style="flex:1;"><label>${esAsesoriaModal ? 'Tipo de servicio' : 'Producto'}</label><select id="mProducto" style="width:100%;">
         <optgroup label="Seguros">${todosLosProductos().filter(r=>r.categoria==='seguro' && !esOncologico(r.id) && !esAsesoria(r.id)).map(r=>`<option value="${r.id}" ${v.tipoProducto===r.id?'selected':''}>${r.label}</option>`).join('')}</optgroup>
@@ -10084,7 +10088,7 @@ function modalVenta(){
       </div>
       <div class="hint">La prima y la comisión que registres son solo las del endoso. El endoso no tiene vencimiento propio: vence con su póliza.</div>
     </div>
-    <div class="panel-title">4 · 5. Fechas y moneda</div>
+    <div class="panel-title">Fechas y moneda</div>
     <div class="field-row">
       <div class="field"><label>Fecha de emisión</label><input type="date" id="mFecha" style="width:100%;" value="${escHTML(v.fechaVenta||'')}"></div>
       <div class="field"><label>Moneda</label><select id="mMoneda" style="width:100%;" ${bitDeModal==='oncologicos'?'disabled':''}>
@@ -10096,11 +10100,12 @@ function modalVenta(){
       <div class="field"><label>${v.tipoVenta==='endoso'?'Rige desde':'Inicio de vigencia'}</label><input type="date" id="mVigenciaInicio" style="width:100%;" value="${escHTML(v.vigenciaInicio||'')}"></div>
       <div class="field" id="mCampoVigenciaFin" style="${v.tipoVenta==='endoso'?'display:none;':''}"><label>Fin de vigencia (anualizada)</label><input type="date" id="mVigenciaFin" style="width:100%;" value="${escHTML(v.vigenciaFin||'')}"></div>
     </div>
+    <div class="hint" id="mVigenciaHint" style="margin-top:-4px;${v.tipoVenta==='endoso'?'display:none;':''}">El fin de vigencia se pone solo: un año después del inicio. Puedes cambiarlo (por ejemplo, para una póliza de 6 meses).</div>
     <div id="mRequisitosEmision" data-req="${String(JSON.stringify(v.requisitos||{})).replace(/"/g,'&quot;')}"></div>
     </div>
 
     <div class="mtab-panel ${editing.calculoComision?'':'hidden'}" data-mtab-panel="comisiones">
-    <div class="panel-title" style="margin-top:0;">6. ${esAsesoriaModal ? 'Comisiones FG (100%)' : 'Prima y comisión de la aseguradora'}</div>
+    <div class="panel-title" style="margin-top:0;">${esAsesoriaModal ? 'Comisiones FG (100%)' : 'Prima y comisión de la aseguradora'}</div>
     <div id="mBloqueSeguro" style="${modoSeguro?'':'display:none;'}">
       <div class="field" style="${(esAsesoriaModal||esOncosaludModal)?'display:none;':''}"><label>Modo de comisión de la aseguradora</label><select id="mModoComAseguradora" style="width:100%;">
         <option value="porcentaje" ${v.modoComisionAseguradora!=='fijo'?'selected':''}>% sobre prima neta (0.1% – 70%)</option>
@@ -10135,7 +10140,7 @@ function modalVenta(){
     </div>
 
     <div class="divider"></div>
-    <div class="panel-title">7. Comisión para el asesor</div>
+    <div class="panel-title">Comisión para el asesor</div>
     ${esAsesorSesion() ? `<p class="modal-hint">Tu comisión la define el administrador después de revisar la venta.</p>` : ''}
     <div class="field-row">
       <div class="field"><label>Comisión al asesor</label><select id="mTipoComAsesor" style="width:100%;" ${esAsesorSesion()?'disabled':''}>
@@ -10154,13 +10159,13 @@ function modalVenta(){
     </div>
 
     <div class="mtab-panel hidden" data-mtab-panel="pago">
-    <div class="panel-title" style="margin-top:0;">8. Prima</div>
+    <div class="panel-title" style="margin-top:0;">Prima</div>
     <div class="field-row">
-      <div class="field"><label>Prima Total (con IGV)</label><input type="number" step="0.01" min="0" id="mPrimaTotalPago" style="width:100%;" value="${escHTML(v.primaBruta||'')}" placeholder="Monto con impuestos"></div>
-      <div class="field"><label>Prima Neta (Prima Total ÷ ${FACTOR_PRIMA_NETA})</label><input type="text" id="mPrimaNetaPagoDisplay" style="width:100%;background:var(--surface-2, #f4f4f4);" readonly value="${escHTML(v.primaBruta ? fmtMonedaVal(calcPrimaNeta(v.primaBruta), v.moneda) : '—')}"></div>
+      <div class="field"><label>Prima Total (con IGV)${editing.calculoComision ? ' — se escribe en la pestaña "Comisiones"' : ''}</label><input type="number" step="0.01" min="0" id="mPrimaTotalPago" style="width:100%;${editing.calculoComision?'background:var(--surface-2, #f4f4f4);':''}" ${editing.calculoComision?'readonly tabindex="-1"':''} value="${escHTML(v.primaBruta||'')}" placeholder="Monto con impuestos"></div>
+      ${(()=>{ const netaCalc = v.primaBruta ? Math.round(calcPrimaNeta(v.primaBruta)*100)/100 : ''; const netaManual = !!(editing.id && v.primaNeta && v.primaBruta && Math.abs(Number(v.primaNeta)-calcPrimaNeta(v.primaBruta))>0.01); return `<div class="field"><label>Prima Neta <span class="hint" style="font-weight:400;">(se calcula sola: Prima Total ÷ ${FACTOR_PRIMA_NETA}; puedes corregirla)</span></label><input type="number" step="0.01" min="0" id="mPrimaNetaPago" data-manual="${netaManual?'1':''}" style="width:100%;" value="${escHTML(netaManual ? Math.round(Number(v.primaNeta)*100)/100 : netaCalc)}" placeholder="Se calcula sola"><div class="hint" id="mPrimaNetaPagoHint">${netaManual ? 'Prima neta escrita a mano. <a href="#" id="mPrimaNetaRecalcular">Volver a calcularla</a>' : ''}</div></div>`; })()}
     </div>
     <div class="divider"></div>
-    <div class="panel-title">9. Forma de pago de la póliza</div>
+    <div class="panel-title">Forma de pago de la póliza</div>
     <div class="field-row">
       <div class="field"><label>Forma de pago</label><select id="mFormaPago" style="width:100%;">
         <option value="contado" ${(v.formaPago||'contado')==='contado'?'selected':''}>Pago al contado</option>
@@ -10174,7 +10179,7 @@ function modalVenta(){
     </div>
     <div class="field-row" id="mFilaSeguimientoCuotas" style="${(v.formaPago==='cupones'||v.formaPago==='debito_automatico')?'':'display:none;'}">
       <div class="field"><label>Próxima fecha de vencimiento de cuota</label><input type="date" id="mProximaCuotaFecha" style="width:100%;" value="${escHTML(v.proximaCuotaFecha||'')}"></div>
-      <div class="field"><label>Estado de las cuotas</label><select id="mCuotasAlDia" style="width:100%;">
+      <div class="field" style="${editing.id?'':'display:none;'}"><label>Estado de las cuotas</label><select id="mCuotasAlDia" style="width:100%;">
         <option value="si" ${v.cuotasAlDia!==false?'selected':''}>Al día</option>
         <option value="no" ${v.cuotasAlDia===false?'selected':''}>Atrasada(s)</option>
       </select></div>
@@ -10183,18 +10188,18 @@ function modalVenta(){
       <div class="divider"></div>
       <div class="panel-title">Cronograma de cuotas</div>
       <div class="field-row" style="align-items:flex-end;">
-        <div class="field"><label>Fecha de la 1ª cuota</label><input type="date" id="mCronoFechaInicio" style="width:100%;" value="${escHTML((v.cronogramaCuotas&&v.cronogramaCuotas[0]&&v.cronogramaCuotas[0].fecha)||v.proximaCuotaFecha||todayISO())}"></div>
+        <div class="field"><label>Fecha de la 1ª cuota</label><input type="date" id="mCronoFechaInicio" style="width:100%;" value="${escHTML((v.cronogramaCuotas&&v.cronogramaCuotas[0]&&v.cronogramaCuotas[0].fecha)||(editing.id&&v.proximaCuotaFecha)||v.vigenciaInicio||todayISO())}"></div>
         <div class="field"><button type="button" class="btn btn-ghost btn-sm" id="mGenerarCronograma">Generar cronograma</button></div>
       </div>
-      <div class="hint">Se reparte el monto total entre la cantidad de cuotas indicada arriba, con vencimientos mensuales a partir de la fecha elegida. Puedes marcar cada cuota como pagada.</div>
+      <div class="hint">El cronograma se arma solo con la prima, la cantidad de cuotas y la fecha de la 1ª cuota (por defecto, el inicio de vigencia), con vencimientos mensuales. Puedes cambiar cada fecha y monto, y marcar cada cuota como pagada.</div>
       <div id="mCronogramaTabla" style="margin-top:8px;"></div>
     </div>
 
     <div class="divider"></div>
-    <div class="panel-title">10. Estado de la venta</div>
+    <div class="panel-title">Estado de la venta</div>
     <div class="field-row">
       <div class="field"><label>Estado de la venta</label><select id="mEstadoVenta" style="width:100%;"><option value="emitida" ${v.estadoVenta==='emitida'?'selected':''}>Emitida</option><option value="anulada" ${v.estadoVenta==='anulada'?'selected':''}>Anulada</option></select></div>
-      <div class="field"><label>Estado de pago al asesor</label><select id="mEstadoPago" style="width:100%;"><option value="pendiente" ${v.estadoComision==='pendiente'?'selected':''}>Pendiente</option><option value="pagada" ${v.estadoComision==='pagada'?'selected':''}>Pagada</option></select></div>
+      <div class="field" style="${editing.id?'':'display:none;'}"><label>Estado de pago al asesor</label><select id="mEstadoPago" style="width:100%;"><option value="pendiente" ${v.estadoComision==='pendiente'?'selected':''}>Pendiente</option><option value="pagada" ${v.estadoComision==='pagada'?'selected':''}>Pagada</option></select></div>
       <div class="field" id="mFilaFechaPagoComision" style="${v.estadoComision==='pagada'?'':'display:none;'}"><label>Fecha de pago de la comisión</label><input type="date" id="mFechaPagoComision" style="width:100%;" value="${escHTML(v.fechaPagoComision||'')}"></div>
     </div>
     <div id="mBloqueAnulacion" style="${v.estadoVenta==='anulada'?'':'display:none;'}background:var(--danger-bg,rgba(200,60,60,0.08));border:1px solid var(--danger,#c33);border-radius:8px;padding:10px;margin-bottom:10px;">
@@ -10330,6 +10335,21 @@ function irAPestanaModal(nombre){
   const btn = document.querySelector(`#crm-app .mtab-btn[data-mtab="${nombre}"]`);
   if(btn) btn.click();
 }
+// ---- Borrador local de una venta nueva: se guarda solo en este equipo (localStorage), nunca en la base de datos ----
+const BORRADOR_VENTA_DIAS = 14;
+function claveBorradorVenta(){
+  const s = sesionUsuario || {};
+  return 'crm-borrador-venta-' + (s.asesorId || s.ejecutivaId || s.rol || 'usuario');
+}
+function leerBorradorVenta(){
+  try{
+    const d = JSON.parse(localStorage.getItem(claveBorradorVenta()) || 'null');
+    if(!d || !d.valores || !d.ts) return null;
+    if(Date.now() - d.ts > BORRADOR_VENTA_DIAS*86400000){ borrarBorradorVenta(); return null; }
+    return d;
+  }catch(e){ return null; }
+}
+function borrarBorradorVenta(){ try{ localStorage.removeItem(claveBorradorVenta()); }catch(e){} }
 function wireModal(){
   let cronogramaActual = [];
   const cancel = document.getElementById('mCancel'); if(cancel) cancel.onclick = closeModal;
@@ -10408,6 +10428,18 @@ function wireModal(){
     const vigenciaInicioInput = document.getElementById('mVigenciaInicio');
     const vigenciaFinInput = document.getElementById('mVigenciaFin');
     const pctFGSel = document.getElementById('mPctFG');
+    // ---- Prima neta: se calcula sola (Prima Total ÷ FACTOR) salvo que la escriban a mano ----
+    const primaNetaPagoInput = document.getElementById('mPrimaNetaPago');
+    const primaNetaEsManual = () => !!(primaNetaPagoInput && primaNetaPagoInput.dataset.manual==='1' && parseFloat(primaNetaPagoInput.value)>0);
+    const primaNetaActual = (bruta) => primaNetaEsManual() ? parseFloat(primaNetaPagoInput.value) : calcPrimaNeta(bruta);
+    const actualizarPrimaNetaAuto = () => {
+      if(!primaNetaPagoInput || primaNetaPagoInput.dataset.manual==='1') return;
+      const tp = document.getElementById('mPrimaTotalPago');
+      const b = parseFloat(tp ? tp.value : 0)||0;
+      primaNetaPagoInput.value = b ? Math.round(calcPrimaNeta(b)*100)/100 : '';
+    };
+    // se reasigna más abajo, cuando ya existe el cronograma de cuotas
+    let autoCronograma = () => {};
 
     const polizaPDFInput = document.getElementById('mPolizaPDF');
     const wireQuitarPDF = () => {
@@ -10485,7 +10517,7 @@ function wireModal(){
     const comisionTotalActual = () => {
       if(esSeguro(prodSel.value)){
         if(modoAseguradoraEsFijo()) return parseFloat(comisionAseguradoraFijaInput.value)||0;
-        const primaNeta = calcPrimaNeta(primaBrutaInput.value);
+        const primaNeta = primaNetaActual(primaBrutaInput.value);
         const pct = parseFloat(pctAseguradoraInput.value)||0;
         return primaNeta * pct / 100;
       }
@@ -10509,9 +10541,9 @@ function wireModal(){
         if(comisionEmpresaValorEl) comisionEmpresaValorEl.textContent = `${sym} ${comision.toFixed(2)}`;
         return;
       }
-      primaNetaLabelEl.textContent = `Prima neta (Prima bruta ÷ ${FACTOR_PRIMA_NETA})`;
+      primaNetaLabelEl.textContent = primaNetaEsManual() ? 'Prima neta (escrita a mano en "Primas y Forma de Pago")' : `Prima neta (Prima bruta ÷ ${FACTOR_PRIMA_NETA})`;
       const bruta = parseFloat(primaBrutaInput.value)||0;
-      const primaNeta = calcPrimaNeta(bruta);
+      const primaNeta = primaNetaActual(bruta);
       const pct = parseFloat(pctAseguradoraInput.value)||0;
       const comision = primaNeta*pct/100;
       primaNetaValorEl.textContent = `${sym} ${primaNeta.toFixed(2)}`;
@@ -10557,27 +10589,51 @@ function wireModal(){
       hint.textContent = txt;
       updateIGVHint();
       actualizarComparacionRenovacion();
+      autoCronograma();
     };
     tipoSel.onchange = updateHint; valorInput.oninput = updateHint; totalInput.oninput = updateHint;
-    monedaSel.onchange = () => {
-      updateHint();
-      const netaPagoDisplay = document.getElementById('mPrimaNetaPagoDisplay');
-      const totalPagoEl = document.getElementById('mPrimaTotalPago');
-      if(netaPagoDisplay) netaPagoDisplay.value = (totalPagoEl && totalPagoEl.value) ? fmtMonedaVal(calcPrimaNeta(totalPagoEl.value), monedaSel.value) : '—';
-    };
+    monedaSel.onchange = () => { updateHint(); };
     const sincronizarDesdeComisiones = () => {
       const totalPago = document.getElementById('mPrimaTotalPago');
-      const netaPagoDisplay = document.getElementById('mPrimaNetaPagoDisplay');
-      const val = primaBrutaInput.value;
-      if(totalPago) totalPago.value = val;
-      if(netaPagoDisplay) netaPagoDisplay.value = val ? fmtMonedaVal(calcPrimaNeta(val), monedaSel.value) : '—';
+      if(totalPago) totalPago.value = primaBrutaInput.value;
+      actualizarPrimaNetaAuto();
     };
-    primaBrutaInput.oninput = () => { updateHint(); sincronizarDesdeComisiones(); }; pctAseguradoraInput.oninput = updateHint;
+    primaBrutaInput.oninput = () => { sincronizarDesdeComisiones(); updateHint(); };
+    // % de la aseguradora: se llena solo con la tarifa configurada (aseguradora + producto + fecha) mientras no lo escriban a mano
+    const pctSugeridoAhora = () => {
+      const tasa = (state.tasasComision||{})[claveTasa((document.getElementById('mAseguradora')||{}).value||'', prodSel.value)];
+      const fecha = (document.getElementById('mFecha')||{}).value || todayISO();
+      return tasa ? { pct: pctVigente(tasa, fecha), pctFG: pctFGVigente(tasa, fecha) } : null;
+    };
+    let pctAseguradoraManual = (()=>{ if(!editing.id || !v.porcentajeComisionAseguradora) return false; const sug = pctSugeridoAhora(); return !sug || Number(sug.pct)!==Number(v.porcentajeComisionAseguradora); })();
+    pctAseguradoraInput.oninput = () => { pctAseguradoraManual = pctAseguradoraInput.value!==''; updateHint(); };
+    let pctFGManual = !!editing.id;
+    if(pctFGSel) pctFGSel.addEventListener('change', () => { pctFGManual = true; });
+    const aplicarTarifaComision = () => {
+      const sug = pctSugeridoAhora(); if(!sug) return;
+      if(!pctAseguradoraManual && sug.pct!=null && sug.pct!=='') pctAseguradoraInput.value = sug.pct;
+      if(!pctFGManual && pctFGSel && sug.pctFG && pctFGSel.querySelector(`option[value="${sug.pctFG}"]`)) pctFGSel.value = String(sug.pctFG);
+      updateHint();
+    };
+    ['mAseguradora','mFecha'].forEach(id=>{ const el = document.getElementById(id); if(el) el.addEventListener('change', aplicarTarifaComision); });
+    prodSel.addEventListener('change', aplicarTarifaComision);
+    if(primaNetaPagoInput){
+      const pintarAvisoNeta = () => {
+        const h = document.getElementById('mPrimaNetaPagoHint'); if(!h) return;
+        h.innerHTML = primaNetaPagoInput.dataset.manual==='1' ? 'Prima neta escrita a mano. <a href="#" id="mPrimaNetaRecalcular">Volver a calcularla</a>' : '';
+        const lk = document.getElementById('mPrimaNetaRecalcular');
+        if(lk) lk.onclick = (e) => { e.preventDefault(); primaNetaPagoInput.dataset.manual = ''; actualizarPrimaNetaAuto(); pintarAvisoNeta(); updateHint(); };
+      };
+      primaNetaPagoInput.oninput = () => { primaNetaPagoInput.dataset.manual = primaNetaPagoInput.value!=='' ? '1' : ''; pintarAvisoNeta(); updateHint(); };
+      pintarAvisoNeta();
+    }
     const primaBrutaFijoInput = document.getElementById('mPrimaBrutaFijo');
     if(primaBrutaFijoInput) primaBrutaFijoInput.oninput = () => {
       actualizarComparacionRenovacion();
       const totalPago = document.getElementById('mPrimaTotalPago');
       if(totalPago) totalPago.value = primaBrutaFijoInput.value;
+      actualizarPrimaNetaAuto();
+      autoCronograma();
     };
     actualizarComparacionRenovacion();
     if(comisionAseguradoraFijaInput) comisionAseguradoraFijaInput.oninput = updateHint;
@@ -10593,14 +10649,13 @@ function wireModal(){
     };
     toggleModoComision();
     const primaTotalPagoInput = document.getElementById('mPrimaTotalPago');
-    const primaNetaPagoDisplay = document.getElementById('mPrimaNetaPagoDisplay');
     if(primaTotalPagoInput){
       const sincronizarPrimaTotal = () => {
         const val = primaTotalPagoInput.value;
         if(primaBrutaInput) primaBrutaInput.value = val;
         const primaBrutaFijoInputSync = document.getElementById('mPrimaBrutaFijo');
         if(primaBrutaFijoInputSync) primaBrutaFijoInputSync.value = val;
-        if(primaNetaPagoDisplay) primaNetaPagoDisplay.value = val ? fmtMonedaVal(calcPrimaNeta(val), monedaSel.value) : '—';
+        actualizarPrimaNetaAuto();
         updateHint();
       };
       primaTotalPagoInput.oninput = sincronizarPrimaTotal;
@@ -10611,12 +10666,21 @@ function wireModal(){
     };
     toggleCamposEspeciales();
     prodSel.onchange = () => { if(!editing.id){ tipoSel.value = esSeguro(prodSel.value) ? 'porcentaje' : 'fijo'; } toggleModoComision(); toggleCamposEspeciales(); };
-    if(vigenciaInicioInput) vigenciaInicioInput.onchange = () => { if(vigenciaInicioInput.value) vigenciaFinInput.value = addYears(vigenciaInicioInput.value, 1); };
+    // Fin de vigencia: un año después del inicio, salvo que lo cambien a mano (p. ej. una póliza de 6 meses)
+    let finVigenciaManual = !!(vigenciaInicioInput && vigenciaFinInput && vigenciaInicioInput.value && vigenciaFinInput.value && vigenciaFinInput.value!==addYears(vigenciaInicioInput.value, 1));
+    if(vigenciaFinInput) vigenciaFinInput.addEventListener('input', () => { finVigenciaManual = !!vigenciaFinInput.value; });
+    if(vigenciaInicioInput) vigenciaInicioInput.addEventListener('change', () => {
+      if(vigenciaInicioInput.value && (!finVigenciaManual || !vigenciaFinInput.value)) vigenciaFinInput.value = addYears(vigenciaInicioInput.value, 1);
+      const f1 = document.getElementById('mCronoFechaInicio');
+      if(f1 && vigenciaInicioInput.value && !fechaPrimeraCuotaManual){ f1.value = vigenciaInicioInput.value; autoCronograma(); }
+    });
+    let fechaPrimeraCuotaManual = !!(editing.id && v.cronogramaCuotas && v.cronogramaCuotas.length);
     const tipoVentaSel = document.getElementById('mTipoVenta');
     if(tipoVentaSel) tipoVentaSel.addEventListener('change', () => {
       const esEnd = tipoVentaSel.value==='endoso';
       const bloque = document.getElementById('mBloqueEndoso'); if(bloque) bloque.style.display = esEnd ? '' : 'none';
       const campoFin = document.getElementById('mCampoVigenciaFin'); if(campoFin) campoFin.style.display = esEnd ? 'none' : '';
+      const avisoFin = document.getElementById('mVigenciaHint'); if(avisoFin) avisoFin.style.display = esEnd ? 'none' : '';
     });
     const formaPagoSel = document.getElementById('mFormaPago');
     const chkTieneSoat = document.getElementById('mTieneSoat');
@@ -10632,7 +10696,11 @@ function wireModal(){
       const clientesOrdenados = state.clientes.slice().sort((a,b)=>a.nombre.localeCompare(b.nombre,'es',{sensitivity:'base'}));
       const normalizarTxt = s => String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
       const mostrarResultados = (lista) => {
-        if(lista.length===0){ clienteResultados.innerHTML = `<div style="padding:10px 12px;font-size:13px;color:var(--ink-faint);">Sin coincidencias.</div>`; }
+        if(lista.length===0){
+          clienteResultados.innerHTML = `<div style="padding:10px 12px;font-size:13px;color:var(--ink-faint);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">No hay ningún cliente con ese nombre o documento. <button type="button" class="btn btn-primary btn-sm" id="mCrearClienteDesdeBusqueda">+ Crear cliente aquí</button></div>`;
+          const b = document.getElementById('mCrearClienteDesdeBusqueda');
+          if(b) b.onclick = (e) => { e.stopPropagation(); clienteResultados.style.display = 'none'; abrirClienteNuevo(clienteBuscarInput.value); };
+        }
         else{
           clienteResultados.innerHTML = lista.slice(0,30).map(c=>`<div class="mClienteOpcion" data-id="${c.id}" style="padding:8px 12px;font-size:13.5px;cursor:pointer;border-bottom:1px solid var(--border);">${c.nombre}${c.documento?` <span style="color:var(--ink-faint);font-size:12px;">— ${c.documento}</span>`:''}</div>`).join('');
           if(lista.length>30) clienteResultados.innerHTML += `<div style="padding:6px 12px;font-size:11.5px;color:var(--ink-faint);">Y ${lista.length-30} más — sigue escribiendo para acotar.</div>`;
@@ -10658,10 +10726,77 @@ function wireModal(){
       document.addEventListener('click', (e) => {
         if(!clienteResultados.contains(e.target) && e.target!==clienteBuscarInput) clienteResultados.style.display = 'none';
       });
+      // ---- Crear un cliente nuevo sin salir de la venta (no se pierde lo escrito) ----
+      const cajaNuevo = document.getElementById('mClienteNuevoBox');
+      const abrirClienteNuevo = (texto) => {
+        if(!cajaNuevo) return;
+        const t = String(texto||'').trim();
+        const soloDoc = /^[\d\s.\-]{8,12}$/.test(t);
+        const docIni = soloDoc ? normDocumento(t) : '';
+        const tipoIni = /^\d{11}$/.test(docIni) ? 'RUC' : 'DNI';
+        cajaNuevo.innerHTML = `
+          <div class="panel-title" style="margin-top:0;font-size:14px;">Nuevo cliente</div>
+          <div class="field"><label>Nombre / Razón social *</label><input type="text" id="mcnNombre" style="width:100%;" value="${escHTML(soloDoc ? '' : t)}"></div>
+          <div class="field-row">
+            <div class="field" style="max-width:150px;"><label>Tipo de documento</label><select id="mcnTipoDoc" style="width:100%;">
+              <option value="DNI" ${tipoIni==='DNI'?'selected':''}>DNI</option><option value="RUC" ${tipoIni==='RUC'?'selected':''}>RUC</option><option value="CE">Carnet de Extranjería</option>
+            </select></div>
+            <div class="field" style="flex:1;"><label>N° de documento *</label><input type="text" id="mcnDocumento" style="width:100%;" value="${escHTML(docIni)}"></div>
+          </div>
+          <div class="field-row">
+            <div class="field"><label>Celular</label><input type="text" id="mcnCelular" style="width:100%;" placeholder="Ej. 987654321"></div>
+            <div class="field"><label>Correo</label><input type="text" id="mcnCorreo" style="width:100%;" placeholder="nombre@correo.com"></div>
+          </div>
+          <div id="mcnError" style="display:none;color:var(--danger);font-size:13px;font-weight:600;margin:4px 0 8px;"></div>
+          <div style="display:flex;gap:8px;"><button type="button" class="btn btn-primary btn-sm" id="mcnGuardar">Guardar cliente y usarlo en esta venta</button><button type="button" class="btn btn-sm" id="mcnCancelar">Cancelar</button></div>`;
+        cajaNuevo.style.display = '';
+        const inDoc = document.getElementById('mcnDocumento'), selTipo = document.getElementById('mcnTipoDoc');
+        inDoc.addEventListener('input', ()=>{ const d = normDocumento(inDoc.value); if(/^\d{11}$/.test(d)) selTipo.value = 'RUC'; else if(/^\d{8}$/.test(d)) selTipo.value = 'DNI'; });
+        const err = (m) => { const e = document.getElementById('mcnError'); e.textContent = '⚠ ' + m; e.style.display = ''; };
+        document.getElementById('mcnCancelar').onclick = () => { cajaNuevo.style.display = 'none'; cajaNuevo.innerHTML = ''; };
+        document.getElementById('mcnGuardar').onclick = () => {
+          const nombre = document.getElementById('mcnNombre').value.trim();
+          const tipoDocumento = selTipo.value;
+          const documento = normDocumento(inDoc.value);
+          let celular1 = document.getElementById('mcnCelular').value.trim();
+          const email = document.getElementById('mcnCorreo').value.replace(/\s+/g,'').toLowerCase();
+          if(!nombre){ err('Escribe el nombre o la razón social del cliente.'); return; }
+          const errDoc = validarDocumento(tipoDocumento, documento);
+          if(errDoc){ err(errDoc); return; }
+          const mismoDoc = state.clientes.find(c=> normDocumento(c.documento)===documento);
+          if(mismoDoc){ err(`Ya existe un cliente con el ${tipoDocumento} ${documento}: ${mismoDoc.nombre}. Búscalo por su nombre en el campo Cliente.`); return; }
+          if(email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)){ err(`El correo "${email}" no tiene un formato válido (ejemplo: nombre@empresa.com). Corrígelo o déjalo vacío.`); return; }
+          if(celular1){
+            const m = celular1.replace(/[\s\-().]/g,'').match(/^(?:\+?51)?(9\d{8})$/);
+            if(m) celular1 = m[1];
+            else if(!confirm(`El número ${celular1} no parece un celular peruano (9 dígitos que empiezan con 9).\n\nSi es un fijo o del extranjero, acepta para guardarlo igual. Si no, cancela y corrígelo.`)) return;
+          }
+          const parecidos = buscarClientesDuplicados(nombre, documento, null);
+          if(parecidos.length && !confirm(`Ya existe${parecidos.length>1?'n':''} ${parecidos.length} cliente(s) con un nombre muy parecido:\n\n${parecidos.slice(0,5).map(c=>`• ${c.nombre}${c.documento?' — '+c.documento:''}`).join('\n')}\n\n¿Seguro que es un cliente distinto?`)) return;
+          const asesorVenta = esAsesorSesion() ? sesionEfectiva().asesorId : ((document.getElementById('mAsesor')||{}).value || '');
+          const cli = { id: uid(), nombre, tipoDocumento, documento, direccion:'', ciudad:'', celular1, celular2:'', email, email2:'', personaContacto:'', fechaNacimiento:'',
+            estadoContacto:'cliente', origenProspecto:'', proximoContactoFecha:'', asesorAsignado: asesorVenta, etiquetas:[], datosAdicionales:'' };
+          state.clientes.push(cli);
+          registrarAuditoria('crear', 'cliente', cli.id, `Cliente: ${cli.nombre} (creado desde el formulario de venta)`);
+          save();
+          clientesOrdenados.push(cli);
+          clientesOrdenados.sort((a,b)=>a.nombre.localeCompare(b.nombre,'es',{sensitivity:'base'}));
+          clienteHidden.value = cli.id;
+          clienteBuscarInput.value = cli.nombre;
+          clienteBuscarInput.style.borderColor = '';
+          cajaNuevo.innerHTML = `<div style="font-size:13px;">✓ Cliente <b>${escHTML(cli.nombre)}</b> creado y elegido para esta venta.</div>`;
+          setTimeout(()=>{ if(cajaNuevo.textContent.includes('creado y elegido')) cajaNuevo.style.display = 'none'; }, 6000);
+          if(typeof programarBorrador==='function') programarBorrador();
+        };
+        document.getElementById(docIni ? 'mcnNombre' : (t ? 'mcnDocumento' : 'mcnNombre')).focus();
+      };
+      const linkCrear = document.getElementById('mCrearClienteLink');
+      if(linkCrear) linkCrear.onclick = (e) => { e.preventDefault(); abrirClienteNuevo(clienteHidden.value ? '' : clienteBuscarInput.value); };
     }
     const bloqueVehiculoCompleto = document.getElementById('mBloqueVehiculoCompleto');
     const dividerVehiculo = document.getElementById('mDividerVehiculo');
     // ---- Flota vehicular ----
+    let reconectarFlota = null;
     const chkFlota = document.getElementById('mEsFlota');
     if(chkFlota){
       const cuerpo = document.getElementById('mFlotaFilas');
@@ -10701,6 +10836,7 @@ function wireModal(){
         conectarFilas();
       };
       conectarFilas();
+      reconectarFlota = (lista) => { cuerpo.innerHTML = (lista && lista.length ? lista : [{},{}]).map(filaFlotaHTML).join(''); conectarFilas(); };
     }
     if(prodSel && bloqueSoatCompleto){
       prodSel.addEventListener('change', () => {
@@ -10803,6 +10939,7 @@ function wireModal(){
       if(enCuotas && cantidadCuotasInput && !cantidadCuotasInput.value){
         cantidadCuotasInput.value = formaPagoSel.value==='debito_automatico' ? 12 : 6;
       }
+      if(enCuotas) autoCronograma();
     };
     // ---- Pestañas del modal de venta ----
     document.querySelectorAll('#crm-app .mtab-btn').forEach(btn=>{
@@ -10826,36 +10963,72 @@ function wireModal(){
     const renderCronograma = () => {
       const cont = document.getElementById('mCronogramaTabla');
       if(!cont) return;
-      if(!cronogramaActual.length){ cont.innerHTML = '<div class="hint">Aún no se generó el cronograma.</div>'; return; }
+      if(!cronogramaActual.length){ cont.innerHTML = '<div class="hint">Aún no hay cronograma: escribe la prima y la cantidad de cuotas.</div>'; return; }
       cont.innerHTML = `<table class="crono-table"><thead><tr><th>#</th><th>Vencimiento</th><th>Monto</th><th>Pagada</th></tr></thead><tbody>
         ${cronogramaActual.map((c,i)=>`<tr>
           <td>${i+1}</td>
-          <td>${c.fecha}</td>
-          <td>${(c.monto||0).toFixed(2)}</td>
+          <td><input type="date" class="crono-fecha" data-idx="${i}" value="${escHTML(c.fecha||'')}" style="width:150px;"></td>
+          <td><input type="number" step="0.01" min="0" class="crono-monto" data-idx="${i}" value="${(Number(c.monto)||0).toFixed(2)}" style="width:110px;"></td>
           <td><input type="checkbox" class="crono-pagada" data-idx="${i}" ${c.pagada?'checked':''}></td>
         </tr>`).join('')}
       </tbody></table>`;
       cont.querySelectorAll('.crono-pagada').forEach(chk=>{
-        chk.onchange = () => { cronogramaActual[parseInt(chk.getAttribute('data-idx'))].pagada = chk.checked; };
+        chk.onchange = () => { cronogramaActual[parseInt(chk.getAttribute('data-idx'))].pagada = chk.checked; actualizarProximaCuota(); };
+      });
+      cont.querySelectorAll('.crono-fecha').forEach(inp=>{
+        inp.onchange = () => { if(!inp.value) return; cronogramaActual[parseInt(inp.dataset.idx)].fecha = inp.value; cronogramaAutomatico = false; actualizarProximaCuota(); };
+      });
+      cont.querySelectorAll('.crono-monto').forEach(inp=>{
+        inp.onchange = () => { cronogramaActual[parseInt(inp.dataset.idx)].monto = Math.round((parseFloat(inp.value)||0)*100)/100; cronogramaAutomatico = false; };
       });
     };
-    renderCronograma();
-    const btnGenerarCrono = document.getElementById('mGenerarCronograma');
-    if(btnGenerarCrono) btnGenerarCrono.onclick = () => {
+    // Próxima cuota: la primera cuota no pagada, mientras no la cambien a mano
+    const proximaCuotaInput = document.getElementById('mProximaCuotaFecha');
+    let proximaCuotaManual = !!(editing.id && v.proximaCuotaFecha);
+    if(proximaCuotaInput) proximaCuotaInput.addEventListener('input', () => { proximaCuotaManual = !!proximaCuotaInput.value; });
+    const actualizarProximaCuota = () => {
+      if(!proximaCuotaInput || proximaCuotaManual) return;
+      const prox = cronogramaActual.find(c=>!c.pagada && c.fecha);
+      if(prox) proximaCuotaInput.value = prox.fecha;
+    };
+    const generarCronograma = () => {
       const n = parseInt(cantidadCuotasInput ? cantidadCuotasInput.value : 0) || 0;
-      if(n<1){ alert('Indica primero la cantidad de cuotas.'); return; }
+      if(n<1 || n>120) return false;
       const fechaInicio = document.getElementById('mCronoFechaInicio').value || todayISO();
       const total = montoTotalVenta();
       const montoCuota = total>0 ? Math.round((total/n)*100)/100 : 0;
       const nuevas = [];
+      const [yy, mm, dd] = fechaInicio.split('-').map(Number);
       for(let i=0;i<n;i++){
-        const d = new Date(fechaInicio+'T00:00:00');
-        d.setMonth(d.getMonth()+i);
+        // mismo día cada mes; si el mes es más corto (p. ej. 31 → febrero), el último día de ese mes
+        const ultimoDia = new Date(Date.UTC(yy, mm-1+i+1, 0)).getUTCDate();
+        const d = new Date(Date.UTC(yy, mm-1+i, Math.min(dd, ultimoDia)));
         const prev = cronogramaActual[i];
         nuevas.push({ fecha: d.toISOString().slice(0,10), monto: montoCuota, pagada: prev ? !!prev.pagada : false });
       }
+      // la última cuota absorbe los céntimos del redondeo
+      if(total>0 && n>1) nuevas[n-1].monto = Math.round((total - montoCuota*(n-1))*100)/100;
       cronogramaActual = nuevas;
       renderCronograma();
+      actualizarProximaCuota();
+      return true;
+    };
+    // se regenera solo (prima, cantidad o fecha) hasta que alguien cambie a mano una fecha o un monto
+    let cronogramaAutomatico = !cronogramaActual.length;
+    autoCronograma = () => {
+      if(!cronogramaAutomatico || !formaPagoSel || formaPagoSel.value==='contado') return;
+      if(montoTotalVenta()>0) generarCronograma();
+    };
+    renderCronograma();
+    if(cantidadCuotasInput) cantidadCuotasInput.addEventListener('input', autoCronograma);
+    const fechaPrimeraCuotaInput = document.getElementById('mCronoFechaInicio');
+    if(fechaPrimeraCuotaInput) fechaPrimeraCuotaInput.addEventListener('change', () => { fechaPrimeraCuotaManual = true; autoCronograma(); });
+    const btnGenerarCrono = document.getElementById('mGenerarCronograma');
+    if(btnGenerarCrono) btnGenerarCrono.onclick = () => {
+      const n = parseInt(cantidadCuotasInput ? cantidadCuotasInput.value : 0) || 0;
+      if(n<1){ alert('Indica primero la cantidad de cuotas.'); return; }
+      cronogramaAutomatico = true;
+      generarCronograma();
     };
     const tcLink = document.getElementById('mEditarTC');
     if(tcLink) tcLink.onclick = (e) => {
@@ -10902,6 +11075,84 @@ function wireModal(){
       sel.value = nuevo.id;
       toggleModoComision();
     };
+    // ---- Borrador local (solo ventas nuevas) ----
+    var programarBorrador = null;
+    if(!editing.id){
+      const modalEl = document.querySelector('#modalHost .modal');
+      const EXCLUIR = new Set(['mPolizaPDF','mFlotaPegar']);
+      const recogerBorrador = () => {
+        const valores = {};
+        modalEl.querySelectorAll('input[id], select[id], textarea[id]').forEach(el=>{
+          if(el.type==='file' || EXCLUIR.has(el.id) || el.id.startsWith('mcn')) return;
+          valores[el.id] = el.type==='checkbox' ? el.checked : el.value;
+        });
+        const netaInp = document.getElementById('mPrimaNetaPago');
+        const benef = Array.from(modalEl.querySelectorAll('.mBenefChk')).filter(c=>c.checked).map(c=>{
+          const t = c.dataset.benef;
+          return { tipo: t, monto: (modalEl.querySelector(`.mBenefMonto[data-benef="${t}"]`)||{}).value||'', moneda: (modalEl.querySelector(`.mBenefMoneda[data-benef="${t}"]`)||{}).value||'PEN' };
+        });
+        const ctx = {};
+        ['type','productoFijo','preselectClienteId','preselectAsesorId','preselectAseguradora','base','extra','calculoComision','duplicarDesdeId','prefill','avisoIA'].forEach(k=>{ if(editing[k]!==undefined) ctx[k] = editing[k]; });
+        ctx.id = null;
+        if(editing.pdfLeido) ctx.teniaPDF = editing.pdfLeido.name;
+        return { ts: Date.now(), tab: (typeof state!=='undefined' && state.tab) || '', editing: ctx, valores, benef,
+          netaManual: !!(netaInp && netaInp.dataset.manual==='1'),
+          flota: (document.getElementById('mEsFlota')||{}).checked ? leerFilasFlota() : null,
+          crono: cronogramaActual.map(c=>({...c})), cronoAuto: cronogramaAutomatico,
+          flags: { finVigenciaManual, pctAseguradoraManual, pctFGManual, fechaPrimeraCuotaManual, proximaCuotaManual },
+          clienteNombre: (document.getElementById('mClienteBuscar')||{}).value || '' };
+      };
+      let tBorrador = null;
+      programarBorrador = () => {
+        clearTimeout(tBorrador);
+        tBorrador = setTimeout(()=>{
+          if(!document.body.contains(modalEl) || (editing && editing.borradorPendiente)) return;
+          try{ localStorage.setItem(claveBorradorVenta(), JSON.stringify(recogerBorrador())); }catch(e){ console.warn('No se pudo guardar el borrador', e); }
+        }, 600);
+      };
+      const aplicarBorrador = (d) => {
+        const setVal = (id, val) => { const el = document.getElementById(id); if(!el || el.type==='file') return null; if(el.type==='checkbox') el.checked = !!val; else el.value = val; return el; };
+        // primero los campos que muestran u ocultan otros bloques (con su evento), luego todo lo demás
+        const ORDEN = ['mProducto','mTipoVenta','mFormaPago','mAseguradora','mFecha','mModoComAseguradora','mVehMarca','mEsFlota','mTieneSoat','mVehEndosado','mVehEntidadEndosataria','mEstadoVenta','mMotivoAnulacion','mTipoComAsesor','mEstadoPago','mQuienPagoPrima'];
+        ORDEN.forEach(id=>{ if(id in d.valores){ const el = setVal(id, d.valores[id]); if(el) el.dispatchEvent(new Event('change')); } });
+        Object.entries(d.valores).forEach(([id,val])=>{ if(!ORDEN.includes(id)) setVal(id, val); });
+        (d.benef||[]).forEach(b=>{
+          const chk = modalEl.querySelector(`.mBenefChk[data-benef="${b.tipo}"]`); if(!chk) return;
+          chk.checked = true; chk.dispatchEvent(new Event('change'));
+          const mo = modalEl.querySelector(`.mBenefMonto[data-benef="${b.tipo}"]`); if(mo) mo.value = b.monto;
+          const mn = modalEl.querySelector(`.mBenefMoneda[data-benef="${b.tipo}"]`); if(mn) mn.value = b.moneda;
+        });
+        if(d.flota && reconectarFlota) reconectarFlota(d.flota);
+        const netaInp = document.getElementById('mPrimaNetaPago');
+        if(netaInp){ netaInp.dataset.manual = d.netaManual ? '1' : ''; if(netaInp.oninput && d.netaManual) netaInp.oninput(); }
+        const f = d.flags || {};
+        finVigenciaManual = !!f.finVigenciaManual; pctAseguradoraManual = !!f.pctAseguradoraManual; pctFGManual = !!f.pctFGManual;
+        fechaPrimeraCuotaManual = !!f.fechaPrimeraCuotaManual; proximaCuotaManual = !!f.proximaCuotaManual;
+        cronogramaActual = (d.crono||[]).map(c=>({...c})); cronogramaAutomatico = d.cronoAuto!==false;
+        renderCronograma();
+        updateHint();
+      };
+      if(editing.borrador){
+        const d = editing.borrador; delete editing.borrador;
+        aplicarBorrador(d);
+        const aviso = document.getElementById('mBorradorAviso');
+        if(aviso){ aviso.innerHTML = `📝 Se recuperó tu venta sin terminar. Revisa los datos antes de guardar.${d.editing && d.editing.teniaPDF ? ` El PDF (${escHTML(d.editing.teniaPDF)}) no se guarda en el borrador: vuelve a adjuntarlo.` : ''}`; aviso.style.display = ''; }
+      } else {
+        const d = leerBorradorVenta();
+        const aviso = document.getElementById('mBorradorAviso');
+        if(d && aviso){
+          const fecha = new Date(d.ts);
+          const cuando = fecha.toLocaleDateString('es-PE', {day:'2-digit', month:'short'}) + ' ' + fecha.toLocaleTimeString('es-PE', {hour:'2-digit', minute:'2-digit'});
+          aviso.innerHTML = `📝 Tienes una venta sin terminar del ${escHTML(cuando)}${d.clienteNombre ? ` (cliente: <b>${escHTML(d.clienteNombre)}</b>)` : ''}. <button type="button" class="btn btn-primary btn-sm" id="mBorradorRecuperar" style="margin-left:6px;">Recuperar</button> <button type="button" class="btn btn-sm" id="mBorradorDescartar">Descartar</button>`;
+          aviso.style.display = '';
+          editing.borradorPendiente = true; // mientras no elija, no se pisa ese borrador
+          document.getElementById('mBorradorRecuperar').onclick = () => { editing = { ...(d.editing||{}), type:'venta', id:null, borrador: d }; render(); };
+          document.getElementById('mBorradorDescartar').onclick = () => { borrarBorradorVenta(); editing.borradorPendiente = false; aviso.style.display = 'none'; aviso.innerHTML = ''; programarBorrador(); };
+        }
+      }
+      modalEl.addEventListener('input', (e)=>{ if(e.isTrusted) programarBorrador(); });
+      modalEl.addEventListener('change', (e)=>{ if(e.isTrusted) programarBorrador(); });
+    }
   }
 
   const saveBtn = document.getElementById('mSave');
@@ -10918,6 +11169,9 @@ function wireModal(){
         } else {
           primaBruta = parseFloat(document.getElementById('mPrimaBruta').value)||0;
           primaNeta = calcPrimaNeta(primaBruta);
+          // prima neta escrita a mano (cuando la póliza trae otra distinta a la calculada)
+          const netaInp = document.getElementById('mPrimaNetaPago');
+          if(netaInp && netaInp.dataset.manual==='1' && parseFloat(netaInp.value)>0) primaNeta = parseFloat(netaInp.value);
           if(esEjecutivaSesion()){
             const aseguradoraSel = document.getElementById('mAseguradora').value || '';
             const tasa = (state.tasasComision||{})[claveTasa(aseguradoraSel, tipoProductoSel)];
@@ -11023,7 +11277,9 @@ function wireModal(){
       } else if(ventaPrevFlota && ventaPrevFlota.flota){ data.flota = false; data.vehiculos = []; }
       if(!data.clienteId){ irAPestanaModal('personales'); const elBuscar=document.getElementById('mClienteBuscar'); if(elBuscar) elBuscar.style.borderColor='var(--danger)'; mostrarErrorModal('Falta seleccionar el Cliente (pestaña "Datos personales").'); return; }
       if(esSeguro(tipoProductoSel) && !data.aseguradora){ irAPestanaModal('poliza'); document.getElementById('mAseguradora').style.borderColor='var(--danger)'; mostrarErrorModal('Falta seleccionar la Aseguradora (pestaña "Datos de la póliza").'); return; }
-      if(esSeguro(tipoProductoSel) && !data.primaBruta){ irAPestanaModal('pago'); const el=document.getElementById('mPrimaTotalPago'); if(el) el.style.borderColor='var(--danger)'; mostrarErrorModal('Falta ingresar la Prima Total (pestaña "Primas y Forma de Pago").'); return; }
+      if(esSeguro(tipoProductoSel) && !data.primaBruta){
+        if(editing.calculoComision){ irAPestanaModal('comisiones'); const el=document.getElementById('mPrimaBruta'); if(el) el.style.borderColor='var(--danger)'; mostrarErrorModal('Falta ingresar la Prima bruta (pestaña "Comisiones").'); return; }
+        irAPestanaModal('pago'); const el=document.getElementById('mPrimaTotalPago'); if(el) el.style.borderColor='var(--danger)'; mostrarErrorModal('Falta ingresar la Prima Total (pestaña "Primas y Forma de Pago").'); return; }
       if(data.vigenciaInicio && data.vigenciaFin && data.vigenciaFin <= data.vigenciaInicio){ irAPestanaModal('poliza'); const el=document.getElementById('mVigenciaFin'); if(el) el.style.borderColor='var(--danger)'; mostrarErrorModal(`El fin de vigencia (${fmtDate(data.vigenciaFin)}) debe ser posterior al inicio (${fmtDate(data.vigenciaInicio)}). Revisa las fechas (pestaña "Datos de la póliza").`); return; }
       if(data.soatVigenciaInicio && data.soatVigenciaFin && data.soatVigenciaFin <= data.soatVigenciaInicio){ irAPestanaModal('poliza'); const el=document.getElementById('mSoatFin'); if(el) el.style.borderColor='var(--danger)'; mostrarErrorModal(`El fin de vigencia del SOAT (${fmtDate(data.soatVigenciaFin)}) debe ser posterior a su inicio (${fmtDate(data.soatVigenciaInicio)}).`); return; }
       const requiereComisionAhora = modoComisionAseguradora==='fijo' || editing.calculoComision;
@@ -11075,6 +11331,7 @@ function wireModal(){
           if(data.tipoVenta!=='renovacion'){ delete data.renuevaVentaId; delete data.primaAnteriorRenovacion; delete data.primaAnteriorRenovacionMoneda; }
         }
         state.ventas.push(data);
+        if(!editing.borradorPendiente) borrarBorradorVenta();
         const cotOrigen = data.cotizacionId && cotizacionesLista().find(x=>x.id===data.cotizacionId);
         if(cotOrigen){ cotOrigen.ventaId = data.id; cotOrigen.estado = 'ganada'; cotOrigen.fechaCierre = todayISO(); }
         const polRenovada = data.renuevaVentaId && state.ventas.find(x=>x.id===data.renuevaVentaId);
