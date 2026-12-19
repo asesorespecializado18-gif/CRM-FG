@@ -14,7 +14,9 @@ function abrirPagosVenta(ventaId, opciones){
     ov.innerHTML = `
       <div class="card" style="max-width:720px;width:100%;padding:20px;background:var(--bg,#fff);">
         <h2 style="margin:0 0 4px;">💵 Pagos de comisión — ${folioV(v.folio)}</h2>
-        <p class="hint" style="margin:0 0 12px;">${cli?cli.nombre:''} · ${v.aseguradora||''} · Póliza ${v.numeroPoliza||'—'} · ${prodLabel(v.tipoProducto)}</p>
+        <p class="hint" style="margin:0 0 12px;">${cli?escHTML(cli.nombre):''} · ${escHTML(v.aseguradora||'')} · Póliza ${v.numeroPoliza?escHTML(v.numeroPoliza):'—'} · ${prodLabel(v.tipoProducto)}</p>
+        <p class="hint" style="margin:-6px 0 12px;">Comisión 100 %: ${fmtMonedaVal(v.comisionTotal, v.moneda)} · FG recibe ${Number(v.porcentajeFG)||70} %: ${fmtMonedaVal(esperado, v.moneda)}${v.tipoComisionAsesor && v.tipoComisionAsesor!=='ninguna' ? ` · Asesor: ${fmtMonedaVal(comisionAsesor(v), v.moneda)}` : ''}${editable ? ' · <a href="#" id="pgEditarCalculo">Editar cálculo</a>' : ''}</p>
+        ${editable && estado==='cobrado' && !pagos.length && !v.cobroCerrado ? `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;font-size:12.5px;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:8px 12px;"><span>Marcada cobrada a mano, sin pagos registrados. Fecha de cobro:</span><input type="date" id="pgFechaManual" value="${v.fechaCobroFG||''}"><button class="btn btn-ghost btn-sm" id="pgMarcarPendiente">Marcar pendiente</button></div>` : ''}
         <div style="display:flex;gap:18px;flex-wrap:wrap;margin-bottom:12px;">
           <div><div class="hint">Comisión FG esperada (CRM)</div><div class="num" style="font-weight:700;">${fmtMonedaVal(esperado, v.moneda)}</div></div>
           <div><div class="hint">Total pagado</div><div class="num" style="font-weight:700;">${fmtMonedaVal(pagado, v.moneda)}</div></div>
@@ -38,6 +40,9 @@ function abrirPagosVenta(ventaId, opciones){
         <div style="display:flex;justify-content:flex-end;margin-top:14px;"><button class="btn btn-ghost" id="pgCerrar">Cerrar</button></div>
       </div>`;
     ov.querySelector('#pgCerrar').onclick = cerrar;
+    const lnkCalc = ov.querySelector('#pgEditarCalculo'); if(lnkCalc) lnkCalc.onclick = (e)=>{ e.preventDefault(); ov.remove(); editing = {type:'venta', id: v.id, calculoComision:true}; render(); };
+    const inpFechaManual = ov.querySelector('#pgFechaManual'); if(inpFechaManual) inpFechaManual.onchange = ()=>{ if(!inpFechaManual.value) return; v.fechaCobroFG = inpFechaManual.value; registrarAuditoria('editar', 'venta', v.id, `Fecha de cobro ${folioV(v.folio)} → ${fmtDate(inpFechaManual.value)}`); save(); pintar(); };
+    const btnPend = ov.querySelector('#pgMarcarPendiente'); if(btnPend) btnPend.onclick = ()=>{ v.estadoCobroFG = 'pendiente'; v.fechaCobroFG = ''; registrarAuditoria('editar', 'venta', v.id, `Cobro de comisión ${descVentaAud(v)}: marcado pendiente`); save(); pintar(); };
     const btnCerrarCobro = ov.querySelector('#pgCerrarCobro'); if(btnCerrarCobro) btnCerrarCobro.onclick = ()=>{
       const nota = ov.querySelector('#pgNotaCierre').value.trim();
       if(!nota){ alert('Escribe el motivo de la diferencia (por ejemplo: «tasa real 15 %»).'); return; }
@@ -72,7 +77,7 @@ function abrirPagosVenta(ventaId, opciones){
   };
   const cerrar = ()=>{ ov.remove(); render(); };
   ov.addEventListener('click', e=>{ if(e.target===ov) cerrar(); });
-  document.body.appendChild(ov);
+  (document.getElementById('crm-app')||document.body).appendChild(ov);
   pintar();
 }
 
