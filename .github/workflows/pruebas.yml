@@ -1,0 +1,27 @@
+name: Pruebas automáticas del CRM
+
+# Se ejecutan en cada cambio propuesto (pull request) y en cada cambio a main.
+# Usan una copia local del CRM en un Chrome sin ventana: no tocan Firebase ni los datos reales.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: pruebas
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: npm test
