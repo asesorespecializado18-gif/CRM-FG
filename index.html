@@ -10059,11 +10059,10 @@ function modalVenta(){
       <div class="field"><label>Lugar(es) de operaciones</label><input type="text" id="mLugarOperaciones" style="width:100%;" value="${escHTML(v.lugarOperaciones||'')}" placeholder="Dirección(es) donde trabajan los asegurados"></div>
     </div>
     <div class="field"><label>${esAsesoriaModal ? 'Contrato / documento del servicio en PDF (opcional)' : 'Póliza en PDF (opcional)'}</label><input type="file" id="mPolizaPDF" accept="application/pdf" style="width:100%;">
-      ${(!editing.id && !esAsesoriaModal) ? `<button type="button" class="btn btn-ghost btn-sm" id="mLeerPDFIA" style="margin-top:6px;" title="La IA lee el PDF y llena el formulario">🤖 Llenar el formulario con este PDF</button>` : ''}
-      ${v.pdfPendiente ? `<div class="pill pill-red" style="margin-top:4px;white-space:normal;">⚠ PDF pendiente: ${escHTML(v.pdfPendiente)}. Vuelve a adjuntarlo.</div>` : ''}<div id="mPolizaPDFInfo" style="font-size:12px;color:var(--ink-soft);margin-top:4px;">${v.polizaPDFNombre ? `📄 ${v.polizaPDFNombre} — <a href="#" id="mPolizaPDFLink">ver / descargar</a> · <a href="#" id="mPolizaPDFQuitar">quitar</a>` : 'Sin archivo adjunto.'}</div>
-      <div class="hint">Máx. ${LIMITE_ARCHIVO_MB} MB por archivo. Si pesa más, el sistema intenta comprimirlo automáticamente al seleccionarlo.</div>
+      ${v.pdfPendiente ? `<div class="pill pill-red" style="margin-top:4px;white-space:normal;">⚠ PDF pendiente: ${escHTML(v.pdfPendiente)}. Vuelve a adjuntarlo.</div>` : ''}<div id="mPolizaPDFInfo" style="font-size:12px;color:var(--ink-soft);margin-top:4px;">${v.polizaPDFNombre ? `📄 ${v.polizaPDFNombre} — <a href="#" id="mPolizaPDFLink">ver / descargar</a> · <a href="#" id="mPolizaPDFQuitar">quitar</a>` : ''}</div>
+      <div id="mPolizaPDFOferta" style="display:none;font-size:13px;margin-top:6px;"></div>
     </div>
-    <div class="field"><label>Detalle del servicio (opcional)</label><input type="text" id="mDetalleServicio" style="width:100%;" value="${escHTML(v.detalleServicio||'')}" placeholder="Ej. Declaración anual + planilla, o descripción específica del servicio"></div>
+    <div class="field" style="${(esAsesoriaModal || v.detalleServicio) ? '' : 'display:none;'}"><label>Detalle del servicio (opcional)</label><input type="text" id="mDetalleServicio" style="width:100%;" value="${escHTML(v.detalleServicio||'')}" placeholder="Ej. Declaración anual + planilla, o descripción específica del servicio"></div>
 
     <div class="divider"></div>
     <div class="panel-title">Beneficios entregados al cliente (opcional)</div>
@@ -10578,7 +10577,8 @@ function wireModal(){
         e.preventDefault();
         pendingPolizaPDF = null;
         const info = document.getElementById('mPolizaPDFInfo');
-        if(info) info.innerHTML = 'Sin archivo adjunto.';
+        if(info) info.innerHTML = '';
+        const oferta = document.getElementById('mPolizaPDFOferta'); if(oferta){ oferta.style.display = 'none'; oferta.innerHTML = ''; }
         if(polizaPDFInput) polizaPDFInput.value = '';
       };
     };
@@ -10600,14 +10600,19 @@ function wireModal(){
     }
     const btnLeerPDFIACliente = document.getElementById('mLeerPDFIACliente');
     if(btnLeerPDFIACliente) btnLeerPDFIACliente.onclick = () => elegirPDFYRegistrar(btnLeerPDFIACliente, editing.base);
-    const btnLeerPDFIA = document.getElementById('mLeerPDFIA');
-    if(btnLeerPDFIA) btnLeerPDFIA.onclick = () => {
-      const file = polizaPDFInput && polizaPDFInput.files[0];
-      if(file) registrarVentaDesdePDF(file, btnLeerPDFIA, editing.base); else elegirPDFYRegistrar(btnLeerPDFIA, editing.base);
+    // Venta nueva: al elegir el PDF aquí, se ofrece una vez que la IA llene el formulario con él (opcional)
+    const ofrecerLecturaIA = (file) => {
+      const caja = document.getElementById('mPolizaPDFOferta');
+      if(!caja || editing.id || editing.pdfLeido || esAsesoriaModalJS) return;
+      caja.innerHTML = `🤖 ¿Quieres que la IA lea este PDF y llene el formulario? <button type="button" class="btn btn-primary btn-sm" id="mOfertaIASi" style="margin-left:6px;">Sí, leerlo</button> <button type="button" class="btn btn-sm" id="mOfertaIANo">No, solo adjuntarlo</button><div class="hint" style="margin-top:2px;">Lo que ya escribiste se reemplaza por lo que diga la póliza.</div>`;
+      caja.style.display = '';
+      document.getElementById('mOfertaIASi').onclick = () => registrarVentaDesdePDF(file, document.getElementById('mOfertaIASi'), editing.base);
+      document.getElementById('mOfertaIANo').onclick = () => { caja.style.display = 'none'; caja.innerHTML = ''; };
     };
     if(polizaPDFInput) polizaPDFInput.onchange = async () => {
       const file = polizaPDFInput.files[0];
       if(!file) return;
+      ofrecerLecturaIA(file);
       const LIMITE = LIMITE_ARCHIVO; // 100 MB — se guarda en Firebase Storage, no en la base de datos
       if(file.size <= LIMITE){ leerYAdjuntar(file); return; }
       const info = document.getElementById('mPolizaPDFInfo');
@@ -10619,13 +10624,13 @@ function wireModal(){
           if(info) info.innerHTML += ` <span style="color:var(--primary);">— comprimido a ${(comprimido.size/1024/1024).toFixed(1)} MB.</span>`;
         } else {
           alert(`No se pudo comprimir el archivo lo suficiente (sigue pesando más de ${LIMITE_ARCHIVO_MB} MB incluso comprimido). Prueba con una herramienta como ilovepdf.com/compress_pdf antes de subirlo.`);
-          if(info) info.innerHTML = 'Sin archivo adjunto.';
+          if(info) info.innerHTML = '';
           polizaPDFInput.value = '';
         }
       }catch(err){
         console.error(err);
         alert('No se pudo comprimir el PDF automáticamente. Prueba con una herramienta como ilovepdf.com/compress_pdf antes de subirlo.');
-        if(info) info.innerHTML = 'Sin archivo adjunto.';
+        if(info) info.innerHTML = '';
         polizaPDFInput.value = '';
       }
     };
