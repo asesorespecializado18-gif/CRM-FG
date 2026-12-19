@@ -26,6 +26,28 @@ function coreState(){
   const { clientes, ventas, asesores, siniestros, auditoria, papelera, gestiones, cotizaciones, ...resto } = state;
   return resto;
 }
+// Historial de cambios reciente: lo de los últimos meses (el campo fecha es ISO, así que se puede filtrar por texto)
+function consultaAuditoriaReciente(){ return FB_AUDITORIA_COL().where('fecha', '>=', fechaCorteAuditoria()); }
+// Fecha de alta "según el historial" de clientes antiguos (registrados hace más de 3 meses): se lee en segundo plano
+// solo de los registros de creación de clientes, y se guarda en memoria (no modifica ninguna ficha).
+async function cargarAltasHistoricasClientes(){
+  if(!fbDb) return;
+  try{
+    const snap = await FB_AUDITORIA_COL().where('entidad', '==', 'cliente').where('accion', '==', 'crear').get();
+    const mapa = {};
+    snap.docs.forEach(d=>{ const a = d.data(); if(a && a.entidadId && (!mapa[a.entidadId] || String(a.fecha) < String(mapa[a.entidadId].fecha))) mapa[a.entidadId] = { fecha: a.fecha, autor: a.autor || '' }; });
+    altasHistoricasClientes = mapa;
+  }catch(e){ console.warn('No se pudieron leer las altas antiguas de clientes', e); }
+}
+// Historial completo (para "Ver historial completo"): se consulta en la nube entre dos fechas (AAAA-MM-DD, ambas opcionales)
+async function consultarHistorialCompleto(desde, hasta){
+  if(!fbDb) return (state.auditoria||[]).filter(a=> (!desde || String(a.fecha) >= desde) && (!hasta || String(a.fecha) <= hasta + 'T99'));
+  let q = FB_AUDITORIA_COL();
+  if(desde) q = q.where('fecha', '>=', desde);
+  if(hasta) q = q.where('fecha', '<=', hasta + 'T99');
+  const snap = await q.get();
+  return snap.docs.map(d=>d.data()).sort((a,b)=> String(b.fecha||'').localeCompare(String(a.fecha||'')));
+}
 async function load(opts){
   try{
     let cargadoDeNube = false;
@@ -47,8 +69,9 @@ async function load(opts){
           // Historial y papelera: antes vivían dentro del documento principal; ahora tienen colección propia
           let migrarHistorial = false;
           try{
-            const [audSnap, papSnap] = await Promise.all([FB_AUDITORIA_COL().get(), FB_PAPELERA_COL().get()]);
-            if(audSnap.empty && papSnap.empty && ((core.auditoria||[]).length || (core.papelera||[]).length)){
+            // Del historial de cambios solo se cargan los últimos meses (todo lo anterior sigue en la nube y se ve con "Ver historial completo")
+            const [audSnap, papSnap, audAlguno] = await Promise.all([consultaAuditoriaReciente().get(), FB_PAPELERA_COL().get(), FB_AUDITORIA_COL().limit(1).get()]);
+            if(audAlguno.empty && papSnap.empty && ((core.auditoria||[]).length || (core.papelera||[]).length)){
               migrarHistorial = true; // primera vez: se toman del documento principal y se suben a sus colecciones
             } else {
               state.auditoria = audSnap.docs.map(d=>d.data());
@@ -73,6 +96,7 @@ async function load(opts){
           state.folioVenta = Math.max(Number(state.folioVenta)||0, ...state.ventas.map(v=>Number(v.folio)||0));
           state.folioSiniestro = Math.max(Number(state.folioSiniestro)||0, ...state.siniestros.map(x=>Number(x.folio)||0));
           snapshotGuardado();
+          cargarAltasHistoricasClientes();
           if(migrarHistorial){ ultimoGuardado.auditoria = {}; ultimoGuardado.papelera = {}; setTimeout(()=>save(), 1500); }
           coreGuardado = JSON.stringify(coreState());
           cargadoDeNube = true;
@@ -322,7 +346,7 @@ function iniciarSincronizacion(){
     FB_VENTAS_COL().onSnapshot({ includeMetadataChanges:false }, s=>aplicarCambiosColeccion('ventas', s), err),
     FB_ASESORES_COL().onSnapshot({ includeMetadataChanges:false }, s=>aplicarCambiosColeccion('asesores', s), err),
     FB_SINIESTROS_COL().onSnapshot({ includeMetadataChanges:false }, s=>aplicarCambiosColeccion('siniestros', s), err),
-    FB_AUDITORIA_COL().onSnapshot({ includeMetadataChanges:false }, s=>aplicarCambiosColeccion('auditoria', s), err),
+    consultaAuditoriaReciente().onSnapshot({ includeMetadataChanges:false }, s=>aplicarCambiosColeccion('auditoria', s), err),
     FB_PAPELERA_COL().onSnapshot({ includeMetadataChanges:false }, s=>aplicarCambiosColeccion('papelera', s), err),
     FB_GESTIONES_COL().onSnapshot({ includeMetadataChanges:false }, s=>aplicarCambiosColeccion('gestiones', s), err),
     FB_COTIZACIONES_COL().onSnapshot({ includeMetadataChanges:false }, s=>aplicarCambiosColeccion('cotizaciones', s), err),

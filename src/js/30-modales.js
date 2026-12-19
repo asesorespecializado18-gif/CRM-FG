@@ -23,7 +23,7 @@ function openModal(){
   if(editing.type==='venta'){
     host.innerHTML = modalVenta();
     const origen = editing.id ? state.ventas.find(x=>x.id===editing.id) : editing.duplicarDesdeId ? state.ventas.find(x=>x.id===editing.duplicarDesdeId) : editing.prefill;
-    conservarOpcionesGuardadas(origen, { mAseguradora:'aseguradora', mCanal:'canalVenta', mVehMarca:'vehMarca', mVehModelo:'vehModelo', mVehUso:'vehUso', mSoatAseguradora:'soatAseguradora', mVehEntidadEndosataria:'vehEntidadEndosataria' });
+    conservarOpcionesGuardadas(origen, { mProducto:'tipoProducto', mAseguradora:'aseguradora', mCanal:'canalVenta', mVehMarca:'vehMarca', mVehModelo:'vehModelo', mVehUso:'vehUso', mSoatAseguradora:'soatAseguradora', mVehEntidadEndosataria:'vehEntidadEndosataria' });
   }
   else if(editing.type==='asesor') host.innerHTML = modalAsesor();
   else if(editing.type==='ejecutiva') host.innerHTML = modalEjecutiva();
@@ -157,7 +157,9 @@ function wireModalSiniestro(){
     const gestionCambio = ['estado','notas','documentosPendientes','proximoPaso','comentarioGestion','montoPagado','deducible','montoReclamado','fechaInspeccion','fechaAprobacion','fechaPago','motivoRechazo'].some(k=> String(data[k]??'') !== String((k==='estado' && original.estado==='liquidado' ? 'pagado' : original[k])??''))
       || (data.docsRecibidos||[]).slice().sort().join('|') !== (original.docsRecibidos||[]).slice().sort().join('|');
     if(editing.id && gestionCambio && data.ultimoMovimiento===(original.ultimoMovimiento||'')) data.ultimoMovimiento = todayISO();
-    if(!data.ultimoMovimiento) data.ultimoMovimiento = todayISO();
+    // Un siniestro antiguo sin esa fecha no se marca con la de hoy solo por abrirlo y guardarlo (se sigue usando la fecha de aviso)
+    if(!data.ultimoMovimiento && (!editing.id || gestionCambio)) data.ultimoMovimiento = todayISO();
+    if(!data.ultimoMovimiento && editing.id && original.ultimoMovimiento===undefined) delete data.ultimoMovimiento;
     // al cerrar el caso (pagado, atendido, rechazado o cerrado) sin fecha de pago o cierre, se toma la de hoy
     if(SIN_ESTADOS_CERRADOS.includes(data.estado) && !data.fechaPago) data.fechaPago = todayISO();
     // Bitácora única: cada cambio de observación o de estado queda como una gestión; la anterior no se pierde

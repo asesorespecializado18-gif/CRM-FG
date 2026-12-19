@@ -166,8 +166,12 @@ function wirePipeline(){
     const nota = prompt(`Moviendo a "${c.nombre}" de "${(ESTADOS_CONTACTO.find(e=>e.id===estadoAnterior)||{}).label}" a "${(ESTADOS_CONTACTO.find(e=>e.id===estadoNuevo)||{}).label}".\n\n¿Alguna nota rápida? (opcional, deja vacío para omitir)`);
     c.estadoContacto = estadoNuevo;
     c.fechaCambioEstado = todayISO();
+    // El cambio de etapa siempre queda en la bitácora, con o sin nota
+    const lblEtapa = id => (ESTADOS_CONTACTO.find(e=>e.id===id)||{}).label || id;
     if(nota && nota.trim()){
-      registrarGestionRapida({ clienteId: c.id, area:'Comercial', accion: `Contacto con el cliente (pasa a "${(ESTADOS_CONTACTO.find(e=>e.id===estadoNuevo)||{}).label||estadoNuevo}")`, resultado: nota.trim() });
+      registrarGestionRapida({ clienteId: c.id, area:'Comercial', accion: `Contacto con el cliente (pasa a "${lblEtapa(estadoNuevo)}")`, resultado: nota.trim() });
+    } else {
+      registrarGestionRapida({ clienteId: c.id, area:'Comercial', accion: `Cambio de etapa: ${lblEtapa(estadoAnterior)} → ${lblEtapa(estadoNuevo)}`, resultado: '' });
     }
     save();
     if(estadoNuevo==='cliente' && confirm(`"${c.nombre}" pasó a la etapa "Cliente". ¿Quieres registrar su venta ahora?`)){

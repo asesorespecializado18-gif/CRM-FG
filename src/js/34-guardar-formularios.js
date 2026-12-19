@@ -34,9 +34,11 @@ function wireFichaCliente(){
   });
   const sDep = document.getElementById('mDepartamento'), sProv = document.getElementById('mProvincia'), sDist = document.getElementById('mDistrito');
   const llenar = (sel, lista, valor) => {
-    sel.innerHTML = `<option value="">${lista.length ? 'Seleccionar…' : '—'}</option>` + lista.map(x=>`<option value="${escHTML(x)}">${escHTML(x)}</option>`).join('');
-    sel.value = lista.includes(valor) ? valor : '';
-    sel.disabled = !lista.length;
+    // un valor guardado que no está en la lista (p. ej. cargado de otro sistema) se conserva como opción: no se borra al guardar
+    const extra = (valor && !lista.includes(valor)) ? `<option value="${escHTML(valor)}">${escHTML(valor)} (dato guardado)</option>` : '';
+    sel.innerHTML = `<option value="">${lista.length ? 'Seleccionar…' : '—'}</option>` + lista.map(x=>`<option value="${escHTML(x)}">${escHTML(x)}</option>`).join('') + extra;
+    sel.value = valor || '';
+    sel.disabled = !lista.length && !extra;
   };
   const pintarProvincias = (valor) => { const p = UBIGEO_PERU[sDep.value] || {}; llenar(sProv, Object.keys(p), valor); };
   const pintarDistritos = (valor) => { const p = UBIGEO_PERU[sDep.value] || {}; const d = p[sProv.value]; llenar(sDist, d ? d.split('|') : [], valor); };
@@ -695,7 +697,13 @@ function wireModal(){
         </tr>`).join('')}
       </tbody></table>`;
       cont.querySelectorAll('.crono-pagada').forEach(chk=>{
-        chk.onchange = () => { cronogramaActual[parseInt(chk.getAttribute('data-idx'))].pagada = chk.checked; actualizarProximaCuota(); };
+        chk.onchange = () => {
+          const q = cronogramaActual[parseInt(chk.getAttribute('data-idx'))];
+          q.pagada = chk.checked;
+          // fecha y quién marcó el pago: así aparece en la Bitácora 360 (Cobranzas). Si se desmarca, se quitan.
+          if(chk.checked){ q.fechaPago = todayISO(); q.pagadaPor = nombreSesionActual(); } else { delete q.fechaPago; delete q.pagadaPor; }
+          actualizarProximaCuota();
+        };
       });
       cont.querySelectorAll('.crono-fecha').forEach(inp=>{
         inp.onchange = () => { if(!inp.value) return; cronogramaActual[parseInt(inp.dataset.idx)].fecha = inp.value; cronogramaAutomatico = false; actualizarProximaCuota(); };
@@ -726,7 +734,8 @@ function wireModal(){
         const ultimoDia = new Date(Date.UTC(yy, mm-1+i+1, 0)).getUTCDate();
         const d = new Date(Date.UTC(yy, mm-1+i, Math.min(dd, ultimoDia)));
         const prev = cronogramaActual[i];
-        nuevas.push({ fecha: d.toISOString().slice(0,10), monto: montoCuota, pagada: prev ? !!prev.pagada : false });
+        nuevas.push(Object.assign({ fecha: d.toISOString().slice(0,10), monto: montoCuota, pagada: prev ? !!prev.pagada : false },
+          (prev && prev.pagada && prev.fechaPago) ? { fechaPago: prev.fechaPago } : {}, (prev && prev.pagada && prev.pagadaPor) ? { pagadaPor: prev.pagadaPor } : {}));
       }
       // la última cuota absorbe los céntimos del redondeo
       if(total>0 && n>1) nuevas[n-1].monto = Math.round((total - montoCuota*(n-1))*100)/100;
@@ -865,7 +874,7 @@ function wireModal(){
         if(d && aviso){
           const fecha = new Date(d.ts);
           const cuando = fecha.toLocaleDateString('es-PE', {day:'2-digit', month:'short'}) + ' ' + fecha.toLocaleTimeString('es-PE', {hour:'2-digit', minute:'2-digit'});
-          aviso.innerHTML = `📝 Tienes una venta sin terminar del ${escHTML(cuando)}${d.clienteNombre ? ` (cliente: <b>${escHTML(d.clienteNombre)}</b>)` : ''}. <button type="button" class="btn btn-primary btn-sm" id="mBorradorRecuperar" style="margin-left:6px;">Recuperar</button> <button type="button" class="btn btn-sm" id="mBorradorDescartar">Descartar</button>`;
+          aviso.innerHTML = `📝 Tienes una venta sin terminar del ${escHTML(cuando.replace(/\.$/,''))}${d.clienteNombre ? ` (cliente: <b>${escHTML(d.clienteNombre)}</b>)` : ''}. <button type="button" class="btn btn-primary btn-sm" id="mBorradorRecuperar" style="margin-left:6px;">Recuperar</button> <button type="button" class="btn btn-sm" id="mBorradorDescartar">Descartar</button>`;
           aviso.style.display = '';
           editing.borradorPendiente = true; // mientras no elija, no se pisa ese borrador
           document.getElementById('mBorradorRecuperar').onclick = () => { editing = { ...(d.editing||{}), type:'venta', id:null, borrador: d }; render(); };
@@ -902,7 +911,16 @@ function wireModal(){
             const aseguradoraSel = document.getElementById('mAseguradora').value || '';
             const tasa = (state.tasasComision||{})[claveTasa(aseguradoraSel, tipoProductoSel)];
             const fechaVentaSel = (document.getElementById('mFecha') && document.getElementById('mFecha').value) || todayISO();
-            if(tasa){ porcentajeComisionAseguradora = pctVigente(tasa, fechaVentaSel); }
+            // Al editar una venta ya registrada, la ejecutiva conserva el % que tenía mientras no cambie la aseguradora,
+            // el producto ni la fecha de emisión (antes se reemplazaba por la tarifa o quedaba en 0 "pendiente de tasa").
+            const ventaAntes = editing.id ? state.ventas.find(x=>x.id===editing.id) : null;
+            const mismaBase = ventaAntes && (ventaAntes.aseguradora||'')===aseguradoraSel && ventaAntes.tipoProducto===tipoProductoSel && (ventaAntes.fechaVenta||'')===(document.getElementById('mFecha')||{}).value;
+            if(mismaBase && (Number(ventaAntes.porcentajeComisionAseguradora)>0 || ventaAntes.estadoTasa==='pendiente')){
+              porcentajeComisionAseguradora = Number(ventaAntes.porcentajeComisionAseguradora)||0;
+              tasaPendiente = ventaAntes.estadoTasa==='pendiente' && !(porcentajeComisionAseguradora>0);
+              if(tasaPendiente && tasa){ porcentajeComisionAseguradora = pctVigente(tasa, fechaVentaSel); tasaPendiente = false; }
+            }
+            else if(tasa){ porcentajeComisionAseguradora = pctVigente(tasa, fechaVentaSel); }
             else { porcentajeComisionAseguradora = 0; tasaPendiente = true; }
           } else {
             porcentajeComisionAseguradora = parseFloat(document.getElementById('mPctAseguradora').value)||0;
@@ -1046,6 +1064,12 @@ function wireModal(){
         if(data.estadoComision==='pendiente') data.fechaPagoComision = '';
         cambiosVenta = describirCambios(antesVenta, data);
         Object.assign(existing, data);
+        // Recuperación de cartera: el cambio de etapa (sin contactar → en negociación → recuperada…) queda en la bitácora
+        const etapaAntes = antesVenta.etapaRecuperacion || 'sin_contactar', etapaAhora = existing.etapaRecuperacion || 'sin_contactar';
+        if(existing.estadoVenta==='anulada' && antesVenta.estadoVenta==='anulada' && etapaAntes!==etapaAhora){
+          const lbl = k => (ETAPAS_RECUPERACION[k]||{}).label || k;
+          registrarGestionRapida({ ventaId: existing.id, area:'Recuperación', accion:`Etapa de recuperación: ${lbl(etapaAntes)} → ${lbl(etapaAhora)}`, resultado:'Cambio de etapa registrado en la póliza anulada' });
+        }
       } else {
         data.id = uid(); data.folio = ++state.folioVenta;
         data.fechaPagoComision = data.estadoComision==='pagada' ? todayISO() : '';
@@ -1163,10 +1187,16 @@ function wireModal(){
       });
       if(celularesRaros.length && !confirm(`Este número no parece un celular peruano (9 dígitos que empiezan con 9):\n\n${celularesRaros.join('\n')}\n\nSi es un fijo o un número del extranjero, acepta para guardarlo igual. Si no, cancela y corrígelo.`)) return;
       // ---- Documento obligatorio, con formato válido y único ----
-      data.documento = normDocumento(data.documento);
-      const errDoc = validarDocumento(data.tipoDocumento, data.documento);
+      // Clientes antiguos: si no se tocó el documento (ni su tipo), se guarda tal cual sin exigirlo ni validarlo,
+      // para poder corregir otros datos (celular, dirección…) de fichas que se registraron sin documento o con uno antiguo.
+      const cliDocAntes = editing.id ? state.clientes.find(c=>c.id===editing.id) : null;
+      const docSinCambio = !!cliDocAntes && String(cliDocAntes.documento||'').trim()===String(data.documento||'').trim()
+        && (!cliDocAntes.tipoDocumento || cliDocAntes.tipoDocumento===data.tipoDocumento);
+      if(docSinCambio){ data.documento = cliDocAntes.documento===undefined ? data.documento : cliDocAntes.documento; if(!cliDocAntes.tipoDocumento && !data.documento) delete data.tipoDocumento; }
+      else data.documento = normDocumento(data.documento);
+      const errDoc = docSinCambio ? '' : validarDocumento(data.tipoDocumento, data.documento);
       if(errDoc){ errorCampo('mDocumento', errDoc); return; }
-      const mismoDoc = state.clientes.find(c=> c.id!==editing.id && normDocumento(c.documento)===data.documento);
+      const mismoDoc = docSinCambio || !data.documento ? null : state.clientes.find(c=> c.id!==editing.id && normDocumento(c.documento)===data.documento);
       if(mismoDoc){ errorCampo('mDocumento', `Ya existe un cliente con el ${data.tipoDocumento} ${data.documento}: ${mismoDoc.nombre}. No se puede registrar dos veces el mismo documento: busca a ese cliente en "Gestión de Clientes" y usa su ficha.`); return; }
       const duplicados = buscarClientesDuplicados(data.nombre, data.documento, editing.id);
       if(duplicados.length && !editing.duplicadoConfirmado){

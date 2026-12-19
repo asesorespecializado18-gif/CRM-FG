@@ -710,7 +710,7 @@ function abrirEnvioMasivoCobranza(lista){
           <p class="modal-hint">Se enviaron recordatorios a ${enviados} de ${lista.length} cliente(s).</p>
           <div class="modal-actions"><button class="btn btn-primary" id="envioMasivoCerrar">Cerrar</button></div>
         </div></div>`;
-      document.getElementById('envioMasivoCerrar').onclick = () => host.remove();
+      document.getElementById('envioMasivoCerrar').onclick = () => { host.remove(); render(); };
       return;
     }
     const item = lista[idx];
@@ -732,6 +732,9 @@ function abrirEnvioMasivoCobranza(lista){
     document.getElementById('envioMasivoCerrarAhora').onclick = () => host.remove();
     document.getElementById('envioMasivoEnviar').onclick = () => {
       window.open(linkWhatsApp(item.telefono, mensajeCobranza(item.venta, item.cliente)), '_blank');
+      // igual que el envío individual: cada recordatorio queda anotado en la bitácora (Cobranzas)
+      registrarGestionRapida({ ventaId: item.venta.id, area:'Cobranzas', accion:'WhatsApp de cobranza enviado (envío masivo)', resultado:'Recordatorio de cuota pendiente' });
+      save();
       enviados++; idx++; pintar();
     };
   };
