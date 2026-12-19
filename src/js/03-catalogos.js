@@ -152,6 +152,9 @@ const ETIQUETAS_CLIENTE = [
   { id:'nuevo_tag', label:'Nuevo', clase:'pill-gray' },
   { id:'referido', label:'Referido', clase:'pill-green' },
   { id:'prioritario', label:'Prioritario', clase:'pill-gold' },
+  // Segmento por comisión cobrada en el año (lo marca Claude desde los reportes de Alta; se puede quitar a mano)
+  { id:'av_premium', label:'⭐ Premium por comisión', clase:'pill-gold' },
+  { id:'av_alto', label:'Alto valor por comisión', clase:'pill-green' },
 ];
 const CIUDADES_PERU = [
   'Lima','Callao','Arequipa','Trujillo','Chiclayo','Piura','Iquitos','Cusco','Chimbote','Huancayo',

@@ -571,10 +571,28 @@ function agregarNotaVenta(v, nota){
 //                   solo en fichas cargadas desde los reportes de Alta, cuya prima quedó igual a la comisión o en cero
 //   completarClientes[] { clienteId, campos:{ celular1, celular2, email, email2, documento, tipoDocumento, direccion }, corregir:[{ campo, de, a }] } (corregir también admite «nombre»)
 //                   campos solo llena lo que está vacío; corregir cambia un valor solo si todavía es el valor equivocado "de"
+//   etiquetarClientes[] { clienteId | polizas:[...] | nombres:[...], etiqueta, quitarEtiquetas:[...], nota }
+//                   pone una etiqueta al cliente (por id, por N° de póliza de sus ventas o por nombre parecido), quita las indicadas
+//                   y agrega la nota a Observaciones si aún no está. No borra nada más.
 //   siniestros[], seguimientos[]
 // Cada acción puede traer numeroPoliza (y folio): si no coincide con la venta, se omite.
+// Cliente al que se refiere una acción importada: por id, por el N° de póliza de alguna de sus ventas o por nombre muy parecido.
+// Devuelve null si no hay coincidencia clara (dos clientes igual de parecidos tampoco cuentan).
+function clienteDeAccion(a){
+  if(a.clienteId){ const c = state.clientes.find(x=>x.id===a.clienteId); if(c) return c; }
+  const pols = new Set((a.polizas||[]).map(normPoliza).filter(p=>p.length>=5));
+  if(pols.size){
+    const cuenta = {};
+    state.ventas.forEach(v=>{ if(v.clienteId && pols.has(normPoliza(v.numeroPoliza))) cuenta[v.clienteId] = (cuenta[v.clienteId]||0)+1; });
+    const ids = Object.keys(cuenta).sort((x,y)=>cuenta[y]-cuenta[x]);
+    if(ids.length && (ids.length===1 || cuenta[ids[0]]>cuenta[ids[1]])){ const c = state.clientes.find(x=>x.id===ids[0]); if(c) return c; }
+  }
+  let mejor = null, punt = 0, empate = false;
+  state.clientes.forEach(c=>{ const s = Math.max(0, ...(a.nombres||[]).map(n=>similitudNombre(n, c.nombre))); if(s>punt+1e-9){ mejor=c; punt=s; empate=false; } else if(s>0 && Math.abs(s-punt)<1e-9) empate = true; });
+  return (mejor && punt>=0.8 && !empate) ? mejor : null;
+}
 function importarAccionesCorreo(data){
-  const r = { anuladas:0, renov:0, enlaces:0, cuotas:0, pagos:0, pagosQuitados:0, notas:0, primas:0, clientes:0, siniestros:0, siniestrosAct:0, seguimientos:0, omitidos:0, noEncontrados:[] };
+  const r = { anuladas:0, renov:0, enlaces:0, cuotas:0, pagos:0, pagosQuitados:0, notas:0, primas:0, clientes:0, siniestros:0, siniestrosAct:0, seguimientos:0, etiquetados:0, omitidos:0, noEncontrados:[] };
   const noEncontrada = a => r.noEncontrados.push(a.numeroPoliza || a.ventaId || '?');
   (data.anular||[]).forEach(a=>{ const v = ventaDeAccion(a); if(!v){ noEncontrada(a); return; } if(v.estadoVenta==='anulada'){ r.omitidos++; return; }
     v.estadoVenta = 'anulada'; v.motivoAnulacion = a.motivoAnulacion || a.motivo || ''; v.fechaAnulacion = a.fecha||todayISO();
@@ -640,10 +658,22 @@ function importarAccionesCorreo(data){
     // Ya existe: solo completa los campos vacíos (no pisa lo que se editó a mano en el CRM)
     if(ya){ const vacios = Object.keys(a).filter(k=> k!=='ref' && (ya[k]===undefined || ya[k]===null || ya[k]==='') && a[k]!==undefined && a[k]!==null && a[k]!==''); if(!vacios.length){ r.omitidos++; return; } vacios.forEach(k=> ya[k] = a[k]); registrarAuditoria('editar','siniestro',ya.id,`Siniestro SN-${String(ya.folio).padStart(4,'0')} completado desde el correo (${vacios.length} campo(s))`); r.siniestrosAct++; return; }
     const sn = Object.assign({ id: uid(), folio: ++state.folioSiniestro }, a); state.siniestros.push(sn); const cli = state.clientes.find(c=>c.id===a.clienteId); registrarAuditoria('crear','siniestro',sn.id,`Siniestro SN-${String(sn.folio).padStart(4,'0')} — ${cli?cli.nombre:''}`); r.siniestros++; });
+  (data.etiquetarClientes||[]).forEach(a=>{
+    const c = clienteDeAccion(a); if(!c){ r.noEncontrados.push((a.nombres||[])[0] || (a.polizas||[])[0] || a.clienteId || '?'); return; }
+    const antes = (c.etiquetas||[]).slice();
+    let et = antes.filter(t=> !(a.quitarEtiquetas||[]).includes(t) || t===a.etiqueta);
+    if(a.etiqueta && ETIQUETAS_CLIENTE.some(t=>t.id===a.etiqueta) && !et.includes(a.etiqueta)) et.push(a.etiqueta);
+    const cambioEt = et.length!==antes.length || et.some(t=>!antes.includes(t));
+    const cambioNota = !!a.nota && !String(c.datosAdicionales||'').includes(a.nota);
+    if(!cambioEt && !cambioNota){ r.omitidos++; return; }
+    c.etiquetas = et;
+    if(cambioNota) c.datosAdicionales = c.datosAdicionales ? `${c.datosAdicionales}\n${a.nota}` : a.nota;
+    const lbl = id => (ETIQUETAS_CLIENTE.find(t=>t.id===id)||{}).label || id;
+    registrarAuditoria('editar','cliente',c.id,`Etiquetas de ${c.nombre}: ${antes.map(lbl).join(', ')||'ninguna'} → ${et.map(lbl).join(', ')||'ninguna'}${cambioNota?' + nota en Observaciones':''} (importado)`); r.etiquetados++; });
   (data.seguimientos||[]).forEach(a=>{ const lista = seguimientosLista(); if(lista.some(x=>x.id===a.id)){ r.omitidos++; return; } lista.push(Object.assign({ estado:'abierto', log:[], creadoPor:'Importado del correo' }, a)); r.seguimientos++; });
   save(); render();
   window.__ultimoImportAcciones = r;
-  const partes = [[r.anuladas,'venta(s) anulada(s)'],[r.enlaces,'renovación(es) enlazada(s)'],[r.renov,'estado(s) de renovación'],[r.cuotas,'cuota(s) marcada(s) pagada(s)'],[r.pagos,'pago(s) de comisión'],[r.pagosQuitados,'pago(s) duplicado(s) quitado(s)'],[r.notas,'nota(s)'],[r.primas,'prima(s) real(es)'],[r.clientes,'cliente(s) con datos completados'],[r.siniestros,'siniestro(s) nuevo(s)'],[r.siniestrosAct,'siniestro(s) completado(s)'],[r.seguimientos,'seguimiento(s)']].filter(x=>x[0]).map(x=>`• ${x[0]} ${x[1]}`);
+  const partes = [[r.anuladas,'venta(s) anulada(s)'],[r.enlaces,'renovación(es) enlazada(s)'],[r.renov,'estado(s) de renovación'],[r.cuotas,'cuota(s) marcada(s) pagada(s)'],[r.pagos,'pago(s) de comisión'],[r.pagosQuitados,'pago(s) duplicado(s) quitado(s)'],[r.notas,'nota(s)'],[r.primas,'prima(s) real(es)'],[r.clientes,'cliente(s) con datos completados'],[r.siniestros,'siniestro(s) nuevo(s)'],[r.siniestrosAct,'siniestro(s) completado(s)'],[r.seguimientos,'seguimiento(s)'],[r.etiquetados,'cliente(s) etiquetado(s)']].filter(x=>x[0]).map(x=>`• ${x[0]} ${x[1]}`);
   alert(`Importación terminada (no se reemplazó nada, solo se aplicaron estos cambios):\n${partes.length?partes.join('\n'):'• Ningún cambio nuevo'}${r.omitidos?`\n\n${r.omitidos} acción(es) ya estaban aplicadas.`:''}${r.noEncontrados.length?`\n\nNo se encontraron ${r.noEncontrados.length} póliza(s) (se omitieron): ${r.noEncontrados.slice(0,10).join(', ')}${r.noEncontrados.length>10?'…':''}`:''}`);
 }
 const CAMPOS_COMPLETAR_CLIENTE = ['celular1','celular2','email','email2','documento','tipoDocumento','direccion'];
