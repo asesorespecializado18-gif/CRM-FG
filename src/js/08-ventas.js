@@ -104,18 +104,32 @@ function bloqueRenovacionesGestionadas(bit){
       </div>
       <div class="hint" style="color:rgba(255,255,255,0.85);margin-top:8px;">Vencen: ${p.vencen} · Sin gestionar: ${p.sinGestionar.length} · No renuevan: ${p.noRenuevan}</div>
     </div>`;
+  const sig = res.siguiente, nombreSig = MESES[Number(res.claveSiguiente.slice(5,7))-1] || '';
+  const tablaPendientes = lista => `<div class="card" style="padding:0;margin-top:8px;"><table><thead><tr><th>Folio</th><th>Cliente</th><th>Producto</th><th>Aseguradora</th><th>Vence</th></tr></thead><tbody>
+        ${lista.map(v=>{ const c = state.clientes.find(x=>x.id===v.clienteId); return `<tr><td>${folioV(v.folio)}</td><td>${escHTML(c?c.nombre:'—')}</td><td>${prodLabel(v.tipoProducto)}</td><td>${escHTML(v.aseguradora||'—')}</td><td>${fmtDate(v.vigenciaFin)}</td></tr>`; }).join('')}
+      </tbody></table></div>`;
   const sinGes = res.mes.sinGestionar;
   return `<div class="card" style="margin-bottom:16px;" id="cuadroRenovGestionadas">
     <div class="panel-title" style="margin-top:0;text-align:center;">Renovaciones gestionadas y renovadas</div>
-    <div class="grid" style="grid-template-columns:1fr 1fr;gap:16px;">
+    <div class="grid" style="grid-template-columns:1fr 1fr 1fr;gap:16px;">
       ${tarjeta(`Este mes (${nombreMes})`, res.mes, '#5B4B7A')}
+      <div class="card stat-card" style="background:#B07A2A;color:#fff;padding:16px;" id="tarjetaRenovMesSiguiente">
+        <div class="label" style="color:rgba(255,255,255,0.85);">Mes siguiente (${nombreSig}) — para adelantar</div>
+        <div style="display:flex;gap:18px;align-items:flex-end;flex-wrap:wrap;margin-top:6px;">
+          <div><div class="value num" style="color:#fff;">${sig.vencen}</div><div class="hint" style="color:rgba(255,255,255,0.85);">vencen</div></div>
+          <div><div class="value num" style="color:#fff;">${sig.gestionadas}</div><div class="hint" style="color:rgba(255,255,255,0.85);">gestionadas</div></div>
+          <div><div class="value num" style="color:#fff;">${sig.sinGestionar.length}</div><div class="hint" style="color:rgba(255,255,255,0.85);">sin gestionar</div></div>
+        </div>
+        <div class="hint" style="color:rgba(255,255,255,0.85);margin-top:8px;">Renovadas ya: ${sig.renovadas} · No renuevan: ${sig.noRenuevan}</div>
+      </div>
       ${tarjeta(`Acumulado ${hoy.slice(0,4)}`, res.anio, '#2F6F73')}
     </div>
     <div class="hint" style="margin-top:8px;">Cuenta las pólizas que vencen en el periodo. «Gestionada» = ya tiene un estado de renovación (avisado, pedida a la aseguradora, propuesta, confirmó, renovado o no renueva), una nota de renovación o una póliza nueva que la renueva. % de renovación = renovadas ÷ pólizas que vencen.</div>
     ${sinGes.length ? `<details style="margin-top:10px;"><summary style="cursor:pointer;font-size:13px;font-weight:600;">⚠ ${sinGes.length} póliza(s) que vencen este mes sin gestionar</summary>
-      <div class="card" style="padding:0;margin-top:8px;"><table><thead><tr><th>Folio</th><th>Cliente</th><th>Producto</th><th>Aseguradora</th><th>Vence</th></tr></thead><tbody>
-        ${sinGes.map(v=>{ const c = state.clientes.find(x=>x.id===v.clienteId); return `<tr><td>${folioV(v.folio)}</td><td>${escHTML(c?c.nombre:'—')}</td><td>${prodLabel(v.tipoProducto)}</td><td>${escHTML(v.aseguradora||'—')}</td><td>${fmtDate(v.vigenciaFin)}</td></tr>`; }).join('')}
-      </tbody></table></div>
+      ${tablaPendientes(sinGes)}
+    </details>` : ''}
+    ${sig.sinGestionar.length ? `<details style="margin-top:10px;" id="detRenovMesSiguiente"><summary style="cursor:pointer;font-size:13px;font-weight:600;">📅 ${sig.sinGestionar.length} póliza(s) que vencen en ${nombreSig} sin gestionar</summary>
+      ${tablaPendientes(sig.sinGestionar)}
     </details>` : ''}
     <div style="margin-top:10px;text-align:right;"><a href="#" id="lnkIrMesaRenov" style="font-size:12.5px;">Gestionar en la Mesa de renovaciones →</a></div>
   </div>`;
