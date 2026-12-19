@@ -1,0 +1,60 @@
+# FG CRM · Manual de uso
+
+Manual corto para el equipo de FG Seguros. El CRM se abre en el navegador (computadora o celular) desde la dirección del sitio y se instala como aplicación con el botón del navegador "Instalar".
+
+## 1. Entrar
+
+- Cada persona entra con **su correo y su contraseña**. No se comparten cuentas.
+- ¿Olvidó la contraseña? En la pantalla de ingreso use **"¿Olvidaste tu contraseña?"**: llega un correo para cambiarla.
+- Las cuentas nuevas las crea el administrador (ver el Manual de mantenimiento, sección 4).
+
+### Perfiles
+
+| Perfil | Qué ve y qué puede hacer |
+|---|---|
+| **Administrador** | Todo: paneles, reportes, comisiones, asesores, configuración, papelera y respaldos. |
+| **Asesor** | Solo su cartera (sus clientes y sus ventas). No ve comisiones de otros. |
+| **Ejecutiva** | Registra y gestiona, pero no puede eliminar registros. La comisión se calcula sola con la tarifa configurada. |
+
+## 2. Lo de todos los días
+
+### Registrar un cliente
+**Gestión de Clientes › + Registrar cliente**.
+- El **N° de documento es obligatorio**. Con 8 dígitos se marca DNI y con 11, RUC.
+- Con **RUC** se piden representante legal, cargo y giro; con DNI, fecha de nacimiento.
+- Elija **departamento, provincia y distrito** y el **canal preferido** (WhatsApp, llamada o correo).
+- **Ley 29733**: marque la casilla solo si el cliente autorizó el uso de sus datos, e indique cómo (firma, WhatsApp, correo o de palabra). El CRM guarda la fecha y quién la marcó. Las fichas sin autorización muestran **⚠ Falta la autorización**.
+- La **fecha de alta** y **quién lo registró** se guardan solas.
+- Si algo está mal, el aviso sale **en rojo junto al campo**.
+
+### Registrar una venta
+**Venta de Seguros › + Registrar venta**.
+1. **Datos personales**: busque al cliente por nombre o documento. Si no existe, use **+ Crear cliente aquí** sin salir de la venta.
+2. **Datos de la póliza**: aseguradora, producto, N° de póliza, vigencia (el fin se propone a un año), vehículo o flota (hasta 15 vehículos).
+3. **Comisiones**: prima bruta y % de la aseguradora. La prima neta y la comisión se calculan solas.
+4. **Primas y forma de pago**: contado, cupones o débito automático, con cronograma de cuotas.
+- **Leer PDF con IA** llena los datos desde la póliza. Siempre revise lo que llenó. Si la IA falla, todo se puede llenar a mano igual.
+- Si se cierra la ventana, el CRM guarda un **borrador** en ese equipo durante 14 días.
+
+### Renovar una póliza
+**Vigencias y Renovaciones** › botón **Generar renovación** en la póliza que vence. Se abre la venta ya llenada (cliente, vehículo, aseguradora) con la vigencia del año siguiente. Cambie la prima si cambió y guarde. La póliza anterior queda como **Renovada**.
+La **Mesa de renovaciones** muestra las que vencen pronto y su seguimiento.
+
+### Siniestros
+**Siniestros › + Registrar siniestro**: cliente, póliza, fecha del aviso y observación. Cada cambio de estado queda en la bitácora.
+
+### Gestiones y seguimiento
+Desde la ficha del cliente: **+ Gestión** registra una llamada, visita o mensaje. **📋 Historial 360** muestra todo lo que se hizo con el cliente.
+
+## 3. Comisiones (administrador)
+
+- **Comisiones**: lo cobrado a la aseguradora, por mes y por moneda. Los pagos se registran sin duplicarse.
+- **Pago de comisiones**: lo que se debe a cada asesor (porcentaje de la comisión total o monto fijo).
+- **Reportes**: reporte mensual (ventas, comisiones, renovaciones y siniestros) y cartera por aseguradora y ramo, en PDF o Excel.
+
+## 4. Si algo sale mal
+
+- **Borré algo por error**: menú lateral › **🗑 Papelera**. Se puede restaurar durante 30 días (los PDF adjuntos se borran al momento).
+- **Necesito volver a una versión anterior de todo**: **☁ Respaldos automáticos** (solo administrador). Además, cada domingo en la noche llega por correo un respaldo completo.
+- **El CRM no carga o no guarda**: revise el internet y recargue la página. El indicador de nube arriba dice si los datos se guardaron.
+- **Exportar**: cada lista tiene su botón de Excel (las ejecutivas solo si el administrador lo permite).
