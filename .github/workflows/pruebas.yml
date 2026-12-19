@@ -23,5 +23,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: index.html está al día con src/
+        run: node ../herramientas/armar.mjs --comprobar
       - run: npm install --no-audit --no-fund
       - run: npm test
