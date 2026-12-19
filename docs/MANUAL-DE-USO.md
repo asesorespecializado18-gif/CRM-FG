@@ -52,6 +52,8 @@ Menú lateral › **📋 Historial de auditoría**: quién creó, editó o elimi
 ## 3. Comisiones (administrador)
 
 - **Comisiones**: lo cobrado a la aseguradora, por mes y por moneda. Los pagos se registran sin duplicarse y **sin IGV** (el IGV de la factura a Alta no es comisión).
+  - Arriba hay 4 tarjetas: **Por cobrar**, **Atrasado**, **Cobrado este mes** y **Diferencias con Alta**. Al tocar una se filtra la tabla. Las pestañas (Por cobrar, Cobro parcial, Diferencias, Cobradas, Todas) muestran cuántas ventas hay en cada una. Hay buscador (cliente, RUC/DNI, póliza o placa) y filtro por aseguradora; tocar una aseguradora en «Falta cobrar» también la filtra.
+  - Tocar una venta abre sus pagos, el cálculo («Editar cálculo») y, si se marcó cobrada a mano, su fecha. «Importar historial», «Cargas de Claude», PDF y Excel están en el menú **Más**.
   - Cada venta está **Pendiente** (sin pagos), en **Cobro parcial** (ya pagó una parte, por ejemplo una cuota) o **Cobrada** (lo pagado llega a la comisión FG esperada; se acepta hasta 2 % o 1 sol/dólar de diferencia). La columna **Saldo** dice lo que falta.
   - **Registrar cobro** abre los pagos con el saldo ya escrito. Si Alta ya no pagará más, **Dar por cobrado** cierra la venta con el motivo de la diferencia (se puede reabrir).
   - Los días sin cobrar se cuentan desde el inicio de vigencia o, si ya pagó una parte, desde el último pago.

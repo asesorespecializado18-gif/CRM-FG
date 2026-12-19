@@ -857,7 +857,7 @@ function wireDashboard(){
   });
   const btn = document.getElementById('btnEditarMetas'); if(btn) btn.onclick = () => { editing = {type:'metas'}; render(); };
   const btnResp = document.getElementById('btnRespaldoRecordatorio'); if(btnResp) btnResp.onclick = descargarRespaldo;
-  const btnVerCobrosDash = document.getElementById('btnVerCobrosPendientesDashboard'); if(btnVerCobrosDash) btnVerCobrosDash.onclick = () => { filtroCobroEstado='pendiente'; tab='cobro_comisiones'; render(); };
+  const btnVerCobrosDash = document.getElementById('btnVerCobrosPendientesDashboard'); if(btnVerCobrosDash) btnVerCobrosDash.onclick = () => { filtroCobroEstado='atrasadas'; tab='cobro_comisiones'; render(); };
   const btnVerBeneficiosDash = document.getElementById('btnVerBeneficiosDashboard'); if(btnVerBeneficiosDash) btnVerBeneficiosDash.onclick = () => { filtroSoatVista='beneficios'; tab='soat'; render(); };
   const btnArch = document.getElementById('btnArchivarVentas'); if(btnArch) btnArch.onclick = archivarVentasAntiguas;
   const btnDescArch = document.getElementById('btnDescargarArchivadas'); if(btnDescArch) btnDescArch.onclick = descargarVentasArchivadas;

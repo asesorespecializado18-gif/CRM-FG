@@ -132,3 +132,41 @@ test('una venta antigua que ya superaba el tope se puede abrir y guardar sin toc
   assert.equal(await app.crm(`!!editing`), false, 'el formulario se cerró al guardar');
   await app.crm(`(() => { const v = state.ventas.find(x => x.id === 'v1'); v.valorComisionAsesor = 40; save(); return true; })()`);
 });
+
+test('pantalla más clara: 4 tarjetas que filtran, pestañas con contador, buscador y filtro por aseguradora', async () => {
+  await app.crm(`filtroCobroEstado = 'por_cobrar'; filtroCobroAseg = 'todas'; filtroCobroTexto = ''; tab = 'cobro_comisiones'; render(); true`);
+  assert.equal(await app.crm(`document.querySelectorAll('button.card[data-filtro-cobro]').length`), 4);
+  const pestañas = await app.crm(`Array.from(document.querySelectorAll('button[data-filtro-cobro]:not(.card)')).map(b => b.textContent.trim())`);
+  assert.ok(pestañas.some(t => /^Por cobrar \(\d+\)$/.test(t)), pestañas.join(' | '));
+  // la tarjeta «Cobrado este mes» filtra la tabla
+  await app.pagina.click('button.card[data-filtro-cobro="cobrado_mes"]');
+  assert.equal(await app.crm('filtroCobroEstado'), 'cobrado_mes');
+  await app.pagina.click('button[data-filtro-cobro="por_cobrar"]:not(.card)');
+  // buscador: por cliente y por póliza, sin perder lo escrito
+  await app.pagina.fill('#fCobroTexto', 'transportes');
+  assert.deepEqual((await app.crm('filteredCobro().map(v => v.id)')).sort(), ['v2', 'v3']);
+  assert.equal(await app.pagina.inputValue('#fCobroTexto'), 'transportes');
+  await app.pagina.fill('#fCobroTexto', 'VL-5');
+  assert.deepEqual(await app.crm('filteredCobro().map(v => v.id)'), ['v5']);
+  await app.pagina.fill('#fCobroTexto', '');
+  // tocar una aseguradora filtra; tocarla otra vez quita el filtro
+  await app.pagina.click('tr[data-aseg-cobro="Mapfre Perú Vida"] td');
+  assert.equal(await app.crm('filtroCobroAseg'), 'Mapfre Perú Vida');
+  assert.deepEqual(await app.crm('filteredCobro().map(v => v.id)'), ['v5']);
+  await app.pagina.click('tr[data-aseg-cobro="Mapfre Perú Vida"] td');
+  assert.equal(await app.crm('filtroCobroAseg'), 'todas');
+  assert.deepEqual(app.errores, []);
+});
+
+test('pantalla más clara: tocar una venta abre sus pagos; menú «Más»; montos sin la moneda en cero', async () => {
+  await app.crm(`filtroCobroEstado = 'por_cobrar'; tab = 'cobro_comisiones'; render(); true`);
+  await app.pagina.click('tr[data-fila-cobro="v5"] td');
+  await app.pagina.waitForSelector('#pagosVentaOverlay #pgEditarCalculo');
+  await app.pagina.click('#pgCerrar');
+  assert.equal(await app.crm(`!!document.querySelector('details.menu-mas #btnImportarHistorial') && !!document.querySelector('details.menu-mas #btnExportCobro')`), true);
+  assert.equal(await app.crm(`montosDosMonedas(10, 0)`), 'S/ 10.00');
+  assert.equal(await app.crm(`montosDosMonedas(0, 5)`), 'US$ 5.00');
+  assert.equal(await app.crm(`montosDosMonedas(0, 0)`), 'S/ 0.00');
+  assert.match(await app.crm(`montosDosMonedas(10, 5)`), /S\/ 10\.00 · US\$ 5\.00/);
+  assert.deepEqual(app.errores, []);
+});

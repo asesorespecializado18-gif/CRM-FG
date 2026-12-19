@@ -183,7 +183,7 @@ function calcularAlertasGlobales(){
     icono:'🔔',
     texto:`${atrasadosCobro.length} comisión(es) sin cobrar hace más de ${umbralCobro} días.`,
     boton:'Ver cobros pendientes',
-    accion: () => { filtroCobroEstado='pendiente'; tab='cobro_comisiones'; render(); },
+    accion: () => { filtroCobroEstado='atrasadas'; tab='cobro_comisiones'; render(); },
   });
   const presupuestoBenef = state.presupuestoBeneficiosMensual || 500;
   const gratisEsteMes = [];
