@@ -178,7 +178,7 @@ function calcularAlertasGlobales(){
     accion: () => descargarRespaldo(),
   });
   const umbralCobro = state.diasAlertaCobro || 45;
-  const atrasadosCobro = misVentas(state.ventas).filter(v=> ventaSeguroActiva(v) && (v.estadoCobroFG||'pendiente')==='pendiente' && Math.max(0, daysUntil(v.fechaVenta)*-1) >= umbralCobro);
+  const atrasadosCobro = misVentas(state.ventas).filter(v=> ventaSeguroActiva(v) && (diasComisionSinCobro(v)||0) >= umbralCobro);
   if(atrasadosCobro.length>0) lista.push({
     icono:'🔔',
     texto:`${atrasadosCobro.length} comisión(es) sin cobrar hace más de ${umbralCobro} días.`,

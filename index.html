@@ -1004,7 +1004,7 @@ function cobradoEnMes(ventas, ym){
       let hay = false;
       pagos.forEach(p=>{ if((p.fecha||'').slice(0,7)===ym){ r[(p.moneda||v.moneda)==='USD'?'USD':'PEN'] += Number(p.monto)||0; hay = true; } });
       if(hay) r.ventas.push(v);
-    } else if(v.estadoCobroFG==='cobrado' && (v.fechaCobroFG||'').slice(0,7)===ym){
+    } else if(estadoCobro(v)==='cobrado' && (v.fechaCobroFG||'').slice(0,7)===ym){
       r[v.moneda==='USD'?'USD':'PEN'] += comisionFG(v); r.ventas.push(v);
     }
   });
@@ -1023,8 +1023,57 @@ function registrarPagoComision(v, pago){
   if(pagoYaExiste(v, pago)) return false;
   v.pagosComision.push(Object.assign({ id: uid(), fecha: pago.fecha, monto, moneda: pago.moneda || v.moneda || 'PEN', reporte: pago.reporte || '', nota: pago.nota || '' }, pago.ref ? { ref: pago.ref } : {}));
   v.pagosComision.sort((a,b)=> (a.fecha||'').localeCompare(b.fecha||''));
-  if(monto>0 && v.estadoCobroFG!=='cobrado'){ v.estadoCobroFG = 'cobrado'; v.fechaCobroFG = pago.fecha; }
+  sincronizarEstadoCobro(v);
   return true;
+}
+// ---- Estado de cobro a Alta: pendiente, parcial o cobrado ----
+// Antes una venta pasaba a «cobrado» con el primer pago, aunque fuera una sola cuota. Ahora se compara lo pagado
+// (en la moneda de la venta) con la comisión FG esperada. Unos céntimos o una diferencia menor al 2 % se aceptan.
+// «Dar por cobrado» (cobroCerrado) cierra una venta con diferencia aceptada; sin pagos registrados se respeta el estado
+// guardado (las marcas manuales antiguas siguen igual).
+function pagadoMismaMoneda(v){ const m = v.moneda==='USD' ? 'USD' : 'PEN'; return pagosDe(v).filter(p=> ((p.moneda||v.moneda)==='USD' ? 'USD' : 'PEN')===m).reduce((s,p)=> s + (Number(p.monto)||0), 0); }
+function toleranciaCobro(esperado){ return Math.max(1, (Number(esperado)||0) * 0.02); }
+function estadoCobro(v){
+  if(v.cobroCerrado) return 'cobrado';
+  const pagos = pagosDe(v);
+  if(!pagos.length) return v.estadoCobroFG==='cobrado' ? 'cobrado' : 'pendiente';
+  const pagado = pagadoMismaMoneda(v), esperado = comisionFG(v);
+  if(pagado <= 0.005) return pagos.some(p=>(Number(p.monto)||0)>0) ? 'cobrado' : 'pendiente'; // solo pagos en otra moneda: no se puede comparar
+  if(!(esperado > 0)) return 'cobrado';
+  return pagado >= esperado - toleranciaCobro(esperado) ? 'cobrado' : 'parcial';
+}
+// Lo que falta cobrar a Alta de esta venta (0 si ya está cobrada)
+function saldoCobro(v){
+  if(estadoCobro(v)==='cobrado') return 0;
+  return Math.max(0, comisionFG(v) - Math.max(0, pagadoMismaMoneda(v)));
+}
+// Diferencia entre lo pagado y lo esperado (negativa = falta, positiva = pagó de más). null si no hay pagos que comparar.
+function diferenciaCobro(v){
+  if(!pagosDe(v).length) return null;
+  return Math.round((pagadoMismaMoneda(v) - comisionFG(v))*100)/100;
+}
+// ¿Alta pagó distinto de lo esperado? Las pólizas en cuotas con cobro parcial no cuentan (Alta paga a medida que el cliente paga),
+// ni las que ya se dieron por cobradas con su motivo.
+function tieneDiferenciaCobro(v){
+  const dif = diferenciaCobro(v);
+  if(dif===null || v.cobroCerrado || Math.abs(dif) <= toleranciaCobro(comisionFG(v))) return false;
+  if(dif<0 && v.formaPago && v.formaPago!=='contado') return false;
+  return true;
+}
+const ETIQUETA_COBRO = { pendiente:'Pendiente', parcial:'Cobro parcial', cobrado:'Cobrado' };
+const CLASE_COBRO = { pendiente:'pill-red', parcial:'pill-gold', cobrado:'pill-green' };
+// Guarda el estado calculado en la venta (para respaldos y otras pantallas). La fecha de cobro es la del pago que completó la comisión.
+function sincronizarEstadoCobro(v){
+  const estado = estadoCobro(v);
+  if(!pagosDe(v).length && !v.cobroCerrado) return estado;
+  if(estado==='cobrado'){
+    if(v.estadoCobroFG!=='cobrado' || !v.fechaCobroFG){
+      const fechas = pagosDe(v).map(p=>p.fecha).filter(Boolean).sort();
+      v.fechaCobroFG = v.cobroCerradoFecha && v.cobroCerrado ? v.cobroCerradoFecha : (fechas.at(-1) || todayISO());
+    }
+  } else v.fechaCobroFG = '';
+  v.estadoCobroFG = estado;
+  return estado;
 }
 function comisionEmpresa(v){ return comisionFG(v) - comisionAsesor(v); }
 function comisionTotalSoles(v){ return v.moneda==='USD' ? (Number(v.comisionTotal)||0)*(Number(state.tipoCambio)||1) : (Number(v.comisionTotal)||0); }
@@ -1098,9 +1147,11 @@ const claseTipoVenta = t => t==='nueva' ? 'pill-green' : t==='anulacion' ? 'pill
 function ventaSeguroActiva(v){ return ventaActiva(v) && esSeguro(v.tipoProducto); }
 // Días que la comisión de FG lleva sin cobrarse a la aseguradora, contados desde el inicio de vigencia (null si ya se cobró o no aplica).
 // La misma regla alimenta el resumen de colores de Comisiones y las alertas de la Bitácora 360.
+// Si ya pagó una parte (cuotas, SCTR mensual), se cuenta desde el último pago recibido.
 function diasComisionSinCobro(v){
-  if(!ventaSeguroActiva(v) || (v.estadoCobroFG||'pendiente')==='cobrado') return null;
-  const f = v.vigenciaInicio || v.fechaVenta;
+  if(!ventaSeguroActiva(v) || estadoCobro(v)==='cobrado') return null;
+  const ultimoPago = pagosDe(v).filter(p=>(Number(p.monto)||0)>0 && p.fecha).map(p=>p.fecha).sort().at(-1);
+  const f = ultimoPago || v.vigenciaInicio || v.fechaVenta;
   return f ? Math.max(0, -daysUntil(f)) : null;
 }
 
@@ -1909,7 +1960,7 @@ function calcularAlertasGlobales(){
     accion: () => descargarRespaldo(),
   });
   const umbralCobro = state.diasAlertaCobro || 45;
-  const atrasadosCobro = misVentas(state.ventas).filter(v=> ventaSeguroActiva(v) && (v.estadoCobroFG||'pendiente')==='pendiente' && Math.max(0, daysUntil(v.fechaVenta)*-1) >= umbralCobro);
+  const atrasadosCobro = misVentas(state.ventas).filter(v=> ventaSeguroActiva(v) && (diasComisionSinCobro(v)||0) >= umbralCobro);
   if(atrasadosCobro.length>0) lista.push({
     icono:'🔔',
     texto:`${atrasadosCobro.length} comisión(es) sin cobrar hace más de ${umbralCobro} días.`,
@@ -2722,7 +2773,7 @@ function viewDashboard(){
   const ventasSegCob = misVentas(state.ventas).filter(ventaSeguroActiva);
   const ymPrev = (()=>{ const d = new Date(hoy.getFullYear(), hoy.getMonth()-1, 1); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`; })();
   const sumarMeses = (anio, hastaMes)=>{ const r = { PEN:0, USD:0 }; for(let m=1; m<=hastaMes; m++){ const c = cobradoEnMes(ventasSegCob, `${anio}-${String(m).padStart(2,'0')}`); r.PEN += c.PEN; r.USD += c.USD; } return r; };
-  const porCobrarDe = lista=>{ const r = { PEN:0, USD:0 }; lista.forEach(v=>{ if(v.estadoCobroFG==='cobrado') return; const falta = Math.max(0, comisionFG(v) - Math.max(0, totalPagado(v))); r[v.moneda==='USD'?'USD':'PEN'] += falta; }); return r; };
+  const porCobrarDe = lista=>{ const r = { PEN:0, USD:0 }; lista.forEach(v=>{ r[v.moneda==='USD'?'USD':'PEN'] += saldoCobro(v); }); return r; };
   const ventasMesSeg = state.ventas.filter(v=> ventaSeguroActiva(v) && monthKey(v.fechaVenta)===curKey);
   const ventasAnioSeg = state.ventas.filter(v=> ventaSeguroActiva(v) && (v.fechaVenta||'').slice(0,4)===String(hoy.getFullYear()));
   const mesAnteriorLabel = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'][(hoy.getMonth()+11)%12];
@@ -2735,7 +2786,7 @@ function viewDashboard(){
   const totalTareas = alertas.cuotasAtrasadas.length + alertas.porVencer.length + cumples.length;
   const diasRespaldo = diasDesdeUltimoRespaldo();
   const umbralAlertaCobro = state.diasAlertaCobro || 45;
-  const atrasadosCobroDashboard = misVentas(state.ventas).filter(v=> ventaSeguroActiva(v) && (v.estadoCobroFG||'pendiente')==='pendiente' && Math.max(0, daysUntil(v.fechaVenta)*-1) >= umbralAlertaCobro);
+  const atrasadosCobroDashboard = misVentas(state.ventas).filter(v=> ventaSeguroActiva(v) && (diasComisionSinCobro(v)||0) >= umbralAlertaCobro);
   const presupuestoBeneficiosDash = state.presupuestoBeneficiosMensual || 500;
   const gratisEsteMesDash = [];
   state.ventas.filter(v=>ventaActiva(v)).forEach(v=> (v.beneficios||[]).forEach(b=>{ if((v.fechaVenta||'').slice(0,7)===todayISO().slice(0,7)) gratisEsteMesDash.push(b); }));
@@ -3944,7 +3995,9 @@ function filteredComisiones(){
 let filtroCobroEstado='todas', filtroCobroMes='todos', filtroCobroAnio='todos';
 function filteredCobro(){
   let rows = misVentas(state.ventas).filter(ventaSeguroActiva).sort((a,b)=> (b.fechaVenta||'').localeCompare(a.fechaVenta||'') || b.folio-a.folio);
-  if(filtroCobroEstado!=='todas') rows = rows.filter(v=> (v.estadoCobroFG||'pendiente')===filtroCobroEstado);
+  if(filtroCobroEstado==='por_cobrar') rows = rows.filter(v=> estadoCobro(v)!=='cobrado');
+  else if(filtroCobroEstado==='diferencias') rows = rows.filter(tieneDiferenciaCobro);
+  else if(filtroCobroEstado!=='todas') rows = rows.filter(v=> estadoCobro(v)===filtroCobroEstado);
   if(filtroCobroMes!=='todos') rows = rows.filter(v=>(v.fechaVenta||'').slice(5,7)===filtroCobroMes);
   if(filtroCobroAnio!=='todos') rows = rows.filter(v=>(v.fechaVenta||'').slice(0,4)===filtroCobroAnio);
   return rows;
@@ -3962,10 +4015,12 @@ function viewCobroComisiones(){
   const añosDisponibles = Array.from(new Set([añoActual, ...state.ventas.map(v=>(v.fechaVenta||'').slice(0,4)).filter(Boolean)])).sort((a,b)=>b.localeCompare(a));
 
   // ---- Dashboard: pendiente, cobrado este mes, antigüedad ----
-  const diasPendiente = v => v.estadoCobroFG==='cobrado' ? 0 : Math.max(0, daysUntil(v.fechaVenta)*-1);
-  const pendientesTodas = todasSeguro.filter(v=>(v.estadoCobroFG||'pendiente')==='pendiente');
-  const totalPendientePEN = pendientesTodas.filter(v=>v.moneda!=='USD').reduce((s,v)=>s+comisionFG(v),0);
-  const totalPendienteUSD = pendientesTodas.filter(v=>v.moneda==='USD').reduce((s,v)=>s+comisionFG(v),0);
+  // Una sola regla de días en toda la pantalla: desde el inicio de vigencia, o desde el último pago si ya pagó una parte
+  const diasPendiente = v => diasComisionSinCobro(v) || 0;
+  const pendientesTodas = todasSeguro.filter(v=> estadoCobro(v)!=='cobrado');
+  const parcialesTodas = pendientesTodas.filter(v=> estadoCobro(v)==='parcial');
+  const totalPendientePEN = pendientesTodas.filter(v=>v.moneda!=='USD').reduce((s,v)=>s+saldoCobro(v),0);
+  const totalPendienteUSD = pendientesTodas.filter(v=>v.moneda==='USD').reduce((s,v)=>s+saldoCobro(v),0);
   const cobradoMesCom = cobradoEnMes(todasSeguro, todayISO().slice(0,7));
   const cobradoEsteMes = cobradoMesCom.ventas;
   const cobradoMesPEN = cobradoMesCom.PEN;
@@ -3977,18 +4032,26 @@ function viewCobroComisiones(){
   pendientesTodas.forEach(v=>{
     const key = v.aseguradora || 'Sin especificar';
     if(!porAseguradora[key]) porAseguradora[key] = { pen:0, usd:0, count:0, maxDias:0 };
-    if(v.moneda==='USD') porAseguradora[key].usd += comisionFG(v); else porAseguradora[key].pen += comisionFG(v);
+    if(v.moneda==='USD') porAseguradora[key].usd += saldoCobro(v); else porAseguradora[key].pen += saldoCobro(v);
     porAseguradora[key].count += 1;
     porAseguradora[key].maxDias = Math.max(porAseguradora[key].maxDias, diasPendiente(v));
   });
   const aseguradorasOrdenadas = Object.entries(porAseguradora).sort((a,b)=>b[1].maxDias-a[1].maxDias);
   const umbralAlertaCobro = state.diasAlertaCobro || 45;
+  // ---- Diferencias entre lo que pagó Alta y la comisión esperada ----
+  const difPorAseg = {};
+  todasSeguro.filter(tieneDiferenciaCobro).forEach(v=>{
+    const key = v.aseguradora || 'Sin especificar', d = diferenciaCobro(v), m = v.moneda==='USD' ? 'USD' : 'PEN';
+    if(!difPorAseg[key]) difPorAseg[key] = { menos:0, mas:0, menosPEN:0, menosUSD:0, masPEN:0, masUSD:0 };
+    if(d<0){ difPorAseg[key].menos++; difPorAseg[key]['menos'+m] += -d; } else { difPorAseg[key].mas++; difPorAseg[key]['mas'+m] += d; }
+  });
+  const difOrdenadas = Object.entries(difPorAseg).sort((a,b)=> (b[1].menos+b[1].mas)-(a[1].menos+a[1].mas));
 
   // ---- Resumen de colores (mismo semáforo que la Bitácora 360, solo lectura) ----
   const tramo = (min, max) => todasSeguro.filter(v=>{ const d = diasComisionSinCobro(v); return d!==null && d>=min && d<=max; });
   const enPlazo = tramo(0, 45), en46a90 = tramo(46, 90), mas90 = tramo(91, Infinity);
-  const montos = l => { const pen = l.filter(v=>v.moneda!=='USD').reduce((s,v)=>s+comisionFG(v),0), usd = l.filter(v=>v.moneda==='USD').reduce((s,v)=>s+comisionFG(v),0); return `${fmtMoney(pen)} · ${fmtUSD(usd)}`; };
-  const cobradasTodas = todasSeguro.filter(v=> v.estadoCobroFG==='cobrado');
+  const montos = l => { const pen = l.filter(v=>v.moneda!=='USD').reduce((s,v)=>s+saldoCobro(v),0), usd = l.filter(v=>v.moneda==='USD').reduce((s,v)=>s+saldoCobro(v),0); return `${fmtMoney(pen)} · ${fmtUSD(usd)}`; };
+  const cobradasTodas = todasSeguro.filter(v=> estadoCobro(v)==='cobrado');
   const diasCobro = todasSeguro.filter(v=> !v.origenCarga && v.vigenciaInicio && (v.pagosComision||[]).some(p=>p.fecha)).map(v=> Math.round((new Date(v.pagosComision.map(p=>p.fecha).filter(Boolean).sort()[0]) - new Date(v.vigenciaInicio))/86400000)).filter(x=>x>=0);
   const promCobro = diasCobro.length ? Math.round(diasCobro.reduce((s,x)=>s+x,0)/diasCobro.length) : null;
   const tarjetaCom = (bg, label, valor, hint, sem) => `<div class="card stat-card" ${sem ? `data-com-b360="${sem}" title="Ver estos casos en la Bitácora 360" style="cursor:pointer;` : 'style="'}background:${bg};color:#fff;padding:14px;"><div class="label" style="color:rgba(255,255,255,0.85);">${label}</div><div class="value num" style="color:#fff;">${valor}</div><div class="hint" style="color:rgba(255,255,255,0.8);">${hint}</div></div>`;
@@ -4001,7 +4064,7 @@ function viewCobroComisiones(){
       ${tarjetaCom(B360_SEM.resuelto.color,'🟢 Cobradas', cobradasTodas.length, `${cobradoEsteMes.length} este mes`)}
       ${tarjetaCom('#4A5A6A','Tiempo de cobro', promCobro!==null ? promCobro+' d' : '—', 'promedio desde el inicio de vigencia hasta el pago')}
     </div>
-    <div class="hint" style="margin-bottom:16px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">Días contados desde el inicio de vigencia. Haga clic en 🟡 o 🟠 para ver esos casos en la Bitácora 360. <button class="btn btn-sm btn-ghost" data-com-b360="todos">📋 Ver comisiones en Bitácora 360</button></div>`;
+    <div class="hint" style="margin-bottom:16px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">Días contados desde el inicio de vigencia o, si ya pagó una parte, desde el último pago. Los montos son lo que falta cobrar, sin IGV. Haga clic en 🟡 o 🟠 para ver esos casos en la Bitácora 360. <button class="btn btn-sm btn-ghost" data-com-b360="todos">📋 Ver comisiones en Bitácora 360</button></div>`;
 
   return `
     <div class="page-head">
@@ -4035,7 +4098,7 @@ function viewCobroComisiones(){
       <div class="card stat-card" style="background:#7A4B42;color:#fff;padding:16px;">
         <div class="label" style="color:rgba(255,255,255,0.85);">Total pendiente de cobro</div>
         <div class="value num" style="color:#fff;font-size:19px;">${fmtMoney(totalPendientePEN)} · ${fmtUSD(totalPendienteUSD)}</div>
-        <div class="hint" style="color:rgba(255,255,255,0.75);">${pendientesTodas.length} venta(s) sin cobrar</div>
+        <div class="hint" style="color:rgba(255,255,255,0.75);">${pendientesTodas.length} venta(s) sin cobrar completas${parcialesTodas.length?` (${parcialesTodas.length} con cobro parcial)`:''}</div>
       </div>
       <div class="card stat-card" style="background:#3D6B52;color:#fff;padding:16px;">
         <div class="label" style="color:rgba(255,255,255,0.85);">Cobrado este mes</div>
@@ -4063,18 +4126,27 @@ function viewCobroComisiones(){
         </tbody>
       </table>
     </div>
+    ${difOrdenadas.length ? `<div class="panel-title">Diferencias entre lo que pagó Alta y lo esperado</div>
+    <div class="hint" style="margin-bottom:8px;">Ventas con pagos que no cuadran con la comisión FG esperada (más de 2 % o ${fmtMoney(1)}). Pueden ser una tasa o una prima mal registrada, o un pago que falta reclamar. No incluye pólizas en cuotas que aún se están cobrando ni las que diste por cobradas con su motivo.</div>
+    <div class="card" style="padding:0;margin-bottom:16px;">
+      <table>
+        <thead><tr><th>Aseguradora</th><th>Pagó de menos</th><th>Falta S/ · US$</th><th>Pagó de más</th><th>De más S/ · US$</th><th></th></tr></thead>
+        <tbody>${difOrdenadas.map(([nombre,d])=>`<tr><td>${nombre}</td><td class="num">${d.menos}</td><td class="num">${fmtMoney(d.menosPEN)} · ${fmtUSD(d.menosUSD)}</td><td class="num">${d.mas}</td><td class="num">${fmtMoney(d.masPEN)} · ${fmtUSD(d.masUSD)}</td><td><button class="btn btn-ghost btn-sm" data-ver-diferencias="1">Ver ventas</button></td></tr>`).join('')}</tbody>
+      </table>
+    </div>` : ''}
     <div class="toolbar">
-      <select id="fCobroEstado"><option value="todas" ${filtroCobroEstado==='todas'?'selected':''}>Todos los estados</option><option value="pendiente" ${filtroCobroEstado==='pendiente'?'selected':''}>Pendientes de cobro</option><option value="cobrado" ${filtroCobroEstado==='cobrado'?'selected':''}>Cobrados</option></select>
+      <select id="fCobroEstado"><option value="todas" ${filtroCobroEstado==='todas'?'selected':''}>Todos los estados</option><option value="por_cobrar" ${filtroCobroEstado==='por_cobrar'?'selected':''}>Por cobrar (pendientes y parciales)</option><option value="pendiente" ${filtroCobroEstado==='pendiente'?'selected':''}>Pendientes (sin ningún pago)</option><option value="parcial" ${filtroCobroEstado==='parcial'?'selected':''}>Cobro parcial</option><option value="cobrado" ${filtroCobroEstado==='cobrado'?'selected':''}>Cobrados</option><option value="diferencias" ${filtroCobroEstado==='diferencias'?'selected':''}>Con diferencia vs lo esperado</option></select>
       <select id="fCobroMes"><option value="todos">Todos los meses</option>${MESES.map((m,i)=>`<option value="${String(i+1).padStart(2,'0')}" ${filtroCobroMes===String(i+1).padStart(2,'0')?'selected':''}>${m}</option>`).join('')}</select>
       <select id="fCobroAnio"><option value="todos">Todos los años</option>${añosDisponibles.map(a=>`<option value="${a}" ${filtroCobroAnio===a?'selected':''}>${a}</option>`).join('')}</select>
     </div>
     <div class="card" style="padding:0;">
       <table>
-        <thead><tr><th>Folio venta</th><th>N° póliza</th><th>Cliente</th><th>Aseguradora</th><th>Producto</th><th>Comisión 100%</th><th>Comisión FG</th><th>Pagado (reportes)</th><th>Antigüedad</th><th>Estado de cobro</th><th>Fecha de cobro</th><th></th></tr></thead>
+        <thead><tr><th>Folio venta</th><th>N° póliza</th><th>Cliente</th><th>Aseguradora</th><th>Producto</th><th>Comisión 100%</th><th title="Comisión FG esperada según el CRM">Comisión FG</th><th>Pagado (reportes)</th><th>Saldo</th><th>Antigüedad</th><th>Estado de cobro</th><th>Fecha de cobro</th><th></th></tr></thead>
         <tbody>
-          ${rowsCobro.length===0 ? `<tr class="empty-row"><td colspan="12">No hay ventas que coincidan con el filtro.</td></tr>` : rowsCobro.map(v=>{
+          ${rowsCobro.length===0 ? `<tr class="empty-row"><td colspan="13">No hay ventas que coincidan con el filtro.</td></tr>` : rowsCobro.map(v=>{
             const cli = state.clientes.find(c=>c.id===v.clienteId);
-            const cobrado = v.estadoCobroFG==='cobrado';
+            const estado = estadoCobro(v), cobrado = estado==='cobrado', tienePagos = pagosDe(v).length>0;
+            const saldo = saldoCobro(v), dif = diferenciaCobro(v);
             const dias = diasPendiente(v);
             const diasPill = cobrado ? '—' : (dias>=60 ? `<span class="pill pill-red">${dias} días</span>` : dias>=30 ? `<span class="pill pill-gold">${dias} días</span>` : `<span class="pill pill-gray">${dias} días</span>`);
             return `<tr>
@@ -4086,10 +4158,11 @@ function viewCobroComisiones(){
               <td class="num">${fmtDual(v)}</td>
               <td class="num" style="font-weight:600;">${fmtMonedaVal((Number(v.comisionTotal)||0)*((v.porcentajeFG||70)/100), v.moneda)} (${v.porcentajeFG||70}%)</td>
               <td class="num">${pagosDe(v).length ? `${fmtMonedaVal(totalPagado(v), v.moneda)} <span class="hint" style="display:inline;">(${pagosDe(v).length} pago${pagosDe(v).length>1?'s':''})</span>` : '<span class="hint" style="display:inline;">—</span>'}</td>
+              <td class="num">${cobrado ? (v.cobroCerrado && dif!==null && Math.abs(dif)>0.005 ? `<span class="hint" style="display:inline;" title="${escHTML(v.cobroCerradoNota||'Diferencia aceptada')}">dif. ${fmtMonedaVal(dif, v.moneda)} aceptada</span>` : (dif!==null && dif>toleranciaCobro(comisionFG(v)) ? `<span class="hint" style="display:inline;color:var(--primary);" title="Alta pagó más de lo esperado: revisa la tasa o la prima">pagó ${fmtMonedaVal(dif, v.moneda)} de más</span>` : '—')) : `<b>${fmtMonedaVal(saldo, v.moneda)}</b>`}</td>
               <td>${diasPill}</td>
-              <td><span class="pill ${cobrado?'pill-green':'pill-red'}">${cobrado?'Cobrado':'Pendiente'}</span></td>
+              <td><span class="pill ${CLASE_COBRO[estado]}" ${estado==='parcial'&&v.formaPago&&v.formaPago!=='contado'?'title="Póliza en cuotas: Alta paga la comisión a medida que el cliente paga"':''}>${ETIQUETA_COBRO[estado]}</span>${v.cobroCerrado?' <span class="hint" style="display:inline;">(dado por cobrado)</span>':''}</td>
               <td>${cobrado ? (esAsesorSesion() ? fmtDate(v.fechaCobroFG) : `<input type="date" data-fecha-cobro="${v.id}" value="${v.fechaCobroFG||''}" title="Cambiar la fecha en que te pagaron esta comisión" style="padding:3px 4px;font-size:12px;">`) : '—'}</td>
-              <td>${cobrado ? `<button class="btn btn-ghost btn-sm" data-mark-cobro-pendiente="${v.id}">Marcar pendiente</button>` : `<button class="btn btn-sm" data-mark-cobrado="${v.id}">Marcar cobrado</button>`} <button class="btn btn-ghost btn-sm" data-calcular-comision="${v.id}" title="Corregir prima o % de comisión">✎ Editar cálculo</button> <button class="btn btn-ghost btn-sm" data-pagos-venta="${v.id}" title="Ver o registrar los pagos de comisión recibidos (cuotas, reportes de Alta, extornos)">💵 Pagos${pagosDe(v).length?` (${pagosDe(v).length})`:''}</button></td>
+              <td>${cobrado ? (tienePagos||v.cobroCerrado ? '' : `<button class="btn btn-ghost btn-sm" data-mark-cobro-pendiente="${v.id}" title="Esta venta se marcó cobrada a mano, sin pagos registrados">Marcar pendiente</button>`) : `<button class="btn btn-sm" data-mark-cobrado="${v.id}" title="Registra el pago recibido (el monto que falta ya viene escrito)">Registrar cobro</button>`} <button class="btn btn-ghost btn-sm" data-calcular-comision="${v.id}" title="Corregir prima o % de comisión">✎ Editar cálculo</button> <button class="btn btn-ghost btn-sm" data-pagos-venta="${v.id}" title="Ver o registrar los pagos de comisión recibidos (cuotas, reportes de Alta, extornos)">💵 Pagos${pagosDe(v).length?` (${pagosDe(v).length})`:''}</button></td>
             </tr>`;
           }).join('')}
         </tbody>
@@ -4098,8 +4171,12 @@ function viewCobroComisiones(){
     <div style="margin-top:10px;text-align:right;"><a href="#" id="lnkVerPagoAsesores" style="font-size:12.5px;">Ver pago a asesores →</a></div>
   `;
 }
+// «Registrar cobro» abre la ventana de pagos con el saldo ya escrito: el estado sale de los pagos.
+// «Marcar pendiente» queda solo para las ventas antiguas marcadas cobradas a mano, sin pagos registrados.
 function setEstadoCobro(id, estado){
   const v = state.ventas.find(v=>v.id===id);
+  if(v && estado==='cobrado'){ abrirPagosVenta(id, { montoSugerido: saldoCobro(v) }); return; }
+  if(v && (pagosDe(v).length || v.cobroCerrado)) return;
   if(v){ v.estadoCobroFG = estado; v.fechaCobroFG = estado==='cobrado' ? todayISO() : ''; registrarAuditoria('editar', 'venta', v.id, `Cobro de comisión ${descVentaAud(v)}: ${estado==='cobrado'?'marcado cobrado':'marcado pendiente'}`); save(); render(); }
 }
 function wireCobroComisiones(){
@@ -4107,10 +4184,10 @@ function wireCobroComisiones(){
   document.querySelectorAll('[data-calcular-comision]').forEach(b=> b.onclick = () => { editing = {type:'venta', id: b.dataset.calcularComision, calculoComision:true}; render(); });
   const lnkPagoAsesores = document.getElementById('lnkVerPagoAsesores'); if(lnkPagoAsesores) lnkPagoAsesores.onclick = (e) => { e.preventDefault(); tab = 'pago_comisiones'; render(); };
   const btnEx = document.getElementById('btnExportCobro'); if(btnEx) btnEx.onclick = () => {
-    const headers = ['Folio venta','N° póliza','Cliente','Aseguradora','Producto','Moneda','Comisión 100%','% FG','Comisión FG','Pagado (reportes)','N° pagos','Estado de cobro','Fecha de cobro'];
+    const headers = ['Folio venta','N° póliza','Cliente','Aseguradora','Producto','Moneda','Comisión 100%','% FG','Comisión FG esperada','Pagado (reportes)','N° pagos','Saldo por cobrar','Diferencia (pagado − esperado)','Estado de cobro','Fecha de cobro'];
     const rows = filteredCobro().map(v=>{
       const cli = state.clientes.find(c=>c.id===v.clienteId);
-      return [folioV(v.folio), v.numeroPoliza||'', cli?cli.nombre:'', v.aseguradora||'', prodLabel(v.tipoProducto), v.moneda==='USD'?'USD':'PEN', Number(v.comisionTotal)||0, v.porcentajeFG||70, comisionFG(v), Math.round(totalPagado(v)*100)/100, pagosDe(v).length, v.estadoCobroFG==='cobrado'?'Cobrado':'Pendiente', v.estadoCobroFG==='cobrado'?v.fechaCobroFG:''];
+      return [folioV(v.folio), v.numeroPoliza||'', cli?cli.nombre:'', v.aseguradora||'', prodLabel(v.tipoProducto), v.moneda==='USD'?'USD':'PEN', Number(v.comisionTotal)||0, v.porcentajeFG||70, comisionFG(v), Math.round(totalPagado(v)*100)/100, pagosDe(v).length, Math.round(saldoCobro(v)*100)/100, diferenciaCobro(v)===null?'':diferenciaCobro(v), ETIQUETA_COBRO[estadoCobro(v)], estadoCobro(v)==='cobrado'?v.fechaCobroFG:''];
     });
     exportExcel('cobro-comisiones.xlsx', headers, rows);
   };
@@ -4121,9 +4198,9 @@ function wireCobroComisiones(){
     doc.setFontSize(10); doc.text(`Generado el ${fmtDate(todayISO())}`, 14, 23);
     const body = filteredCobro().map(v=>{
       const cli = state.clientes.find(c=>c.id===v.clienteId);
-      return [folioV(v.folio), cli?cli.nombre:'—', v.aseguradora||'—', prodLabel(v.tipoProducto), fmtMonedaVal((Number(v.comisionTotal)||0)*((v.porcentajeFG||70)/100), v.moneda), v.estadoCobroFG==='cobrado'?'Cobrado':'Pendiente'];
+      return [folioV(v.folio), cli?cli.nombre:'—', v.aseguradora||'—', prodLabel(v.tipoProducto), fmtMonedaVal(comisionFG(v), v.moneda), fmtMonedaVal(saldoCobro(v), v.moneda), ETIQUETA_COBRO[estadoCobro(v)]];
     });
-    doc.autoTable({ startY: 28, head: [['Folio','Cliente','Aseguradora','Producto','Comisión FG','Estado']], body });
+    doc.autoTable({ startY: 28, head: [['Folio','Cliente','Aseguradora','Producto','Comisión FG','Saldo','Estado']], body });
     doc.save('cobro-comisiones.pdf');
   };
   document.querySelectorAll('[data-estado-cuenta]').forEach(b=> b.onclick = () => {
@@ -4132,30 +4209,31 @@ function wireCobroComisiones(){
     const doc = new jsPDF();
     doc.setFontSize(14); doc.text(`Estado de cuenta — ${nombreAseg}`, 14, 16);
     doc.setFontSize(10); doc.text(`Comisiones pendientes de cobro al ${fmtDate(todayISO())}`, 14, 23);
-    const pendientes = misVentas(state.ventas).filter(v=>ventaSeguroActiva(v) && (v.aseguradora||'Sin especificar')===nombreAseg && (v.estadoCobroFG||'pendiente')==='pendiente');
+    const pendientes = misVentas(state.ventas).filter(v=>ventaSeguroActiva(v) && (v.aseguradora||'Sin especificar')===nombreAseg && estadoCobro(v)!=='cobrado');
     const body = pendientes.map(v=>{
       const cli = state.clientes.find(c=>c.id===v.clienteId);
-      return [folioV(v.folio), v.numeroPoliza||'—', cli?cli.nombre:'—', fmtDate(v.fechaVenta), fmtMonedaVal((Number(v.comisionTotal)||0)*((v.porcentajeFG||70)/100), v.moneda)];
+      return [folioV(v.folio), v.numeroPoliza||'—', cli?cli.nombre:'—', fmtDate(v.fechaVenta), fmtMonedaVal(saldoCobro(v), v.moneda)];
     });
     doc.autoTable({ startY: 28, head: [['Folio','N° póliza','Cliente','Fecha venta','Comisión FG pendiente']], body });
-    const totalPEN = pendientes.filter(v=>v.moneda!=='USD').reduce((s,v)=>s+comisionFG(v),0);
-    const totalUSD = pendientes.filter(v=>v.moneda==='USD').reduce((s,v)=>s+comisionFG(v),0);
+    const totalPEN = pendientes.filter(v=>v.moneda!=='USD').reduce((s,v)=>s+saldoCobro(v),0);
+    const totalUSD = pendientes.filter(v=>v.moneda==='USD').reduce((s,v)=>s+saldoCobro(v),0);
     doc.text(`Total pendiente: ${fmtMoney(totalPEN)}  /  ${fmtUSD(totalUSD)}`, 14, doc.lastAutoTable.finalY + 10);
     doc.save(`estado-cuenta-${nombreAseg.replace(/\s+/g,'-')}.pdf`);
   });
+  document.querySelectorAll('[data-ver-diferencias]').forEach(b=> b.onclick = ()=>{ filtroCobroEstado = 'diferencias'; render(); const t = document.getElementById('fCobroEstado'); if(t) t.scrollIntoView({block:'center'}); });
   const e1 = document.getElementById('fCobroEstado'); if(e1) e1.onchange = e=>{ filtroCobroEstado=e.target.value; render(); };
   const e2 = document.getElementById('fCobroMes'); if(e2) e2.onchange = e=>{ filtroCobroMes=e.target.value; render(); };
   const e3 = document.getElementById('fCobroAnio'); if(e3) e3.onchange = e=>{ filtroCobroAnio=e.target.value; render(); };
   const inputUmbral = document.getElementById('inputUmbralAlertaCobro'); if(inputUmbral) inputUmbral.onchange = e=>{ const val = parseInt(e.target.value)||45; state.diasAlertaCobro = val; save(); render(); };
   document.querySelectorAll('[data-recordatorio-correo]').forEach(b=> b.onclick = () => {
     const nombreAseg = b.dataset.recordatorioCorreo;
-    const pendientes = misVentas(state.ventas).filter(v=>ventaSeguroActiva(v) && (v.aseguradora||'Sin especificar')===nombreAseg && (v.estadoCobroFG||'pendiente')==='pendiente');
-    const totalPEN = pendientes.filter(v=>v.moneda!=='USD').reduce((s,v)=>s+comisionFG(v),0);
-    const totalUSD = pendientes.filter(v=>v.moneda==='USD').reduce((s,v)=>s+comisionFG(v),0);
+    const pendientes = misVentas(state.ventas).filter(v=>ventaSeguroActiva(v) && (v.aseguradora||'Sin especificar')===nombreAseg && estadoCobro(v)!=='cobrado');
+    const totalPEN = pendientes.filter(v=>v.moneda!=='USD').reduce((s,v)=>s+saldoCobro(v),0);
+    const totalUSD = pendientes.filter(v=>v.moneda==='USD').reduce((s,v)=>s+saldoCobro(v),0);
     let cuerpo = `Estimados ${nombreAseg},\n\nLes escribimos para solicitar el estado del pago de las siguientes comisiones pendientes de cobro a la fecha:\n\n`;
     pendientes.forEach(v=>{
       const cli = state.clientes.find(c=>c.id===v.clienteId);
-      cuerpo += `- Póliza ${v.numeroPoliza||folioV(v.folio)} · ${cli?cli.nombre:''} · ${fmtMonedaVal(comisionFG(v), v.moneda)} · vendida el ${fmtDate(v.fechaVenta)}\n`;
+      cuerpo += `- Póliza ${v.numeroPoliza||folioV(v.folio)} · ${cli?cli.nombre:''} · ${fmtMonedaVal(saldoCobro(v), v.moneda)}${estadoCobro(v)==='parcial'?' (saldo)':''} · vendida el ${fmtDate(v.fechaVenta)}\n`;
     });
     cuerpo += `\nTotal pendiente: ${fmtMoney(totalPEN)} / ${fmtUSD(totalUSD)}\n\nQuedamos atentos a su respuesta.\n\nSaludos.`;
     const asunto = `Solicitud de estado de comisiones pendientes — ${nombreAseg}`;
@@ -4422,7 +4500,7 @@ function abrirConciliacionAlta(){
     const monto = linea.monto;
     const yaRegistrado = monto!=null && pagoYaExiste(v, { fecha, monto });
     const esNegativo = monto!=null ? monto<0 : info.extorno;
-    return { yaRegistrado, esNegativo, yaCobrado: v.estadoCobroFG==='cobrado' };
+    return { yaRegistrado, esNegativo, yaCobrado: estadoCobro(v)==='cobrado' };
   };
   const estadoCorp = (f, fecha)=>{
     const op = f.opciones.find(o=> o.v.id===f.sel) || null;
@@ -4502,6 +4580,7 @@ function abrirConciliacionAlta(){
       const pills = [];
       if(e.yaRegistrado) pills.push('<span class="pill pill-gray">Pago ya registrado</span>');
       else if(e.yaCobrado) pills.push(`<span class="pill pill-green">Cobrado ${fmtDate(v.fechaCobroFG)}</span>`);
+      else if(estadoCobro(v)==='parcial') pills.push(`<span class="pill pill-gold" title="Ya recibió una parte; falta el resto">Cobro parcial · falta ${fmtMonedaVal(saldoCobro(v), v.moneda)}</span>`);
       else pills.push('<span class="pill pill-gold">Pendiente</span>');
       if(e.esNegativo) pills.push('<span class="pill pill-red" title="En el reporte aparece con monto negativo">Extorno</span>');
       const pendCalc = ventaPendienteCalculo(v);
@@ -4569,26 +4648,28 @@ function abrirConciliacionAlta(){
     if(!total){ alert('No marcaste ninguna línea.'); return; }
     if(!confirm(`Se registrarán ${total} pago(s) de comisión con fecha ${fmtDate(fecha)}. ¿Continuar?`)) return;
     const completar = completarActivo();
-    let pagos = 0, cobradas = 0, calculadas = 0;
+    let pagos = 0, cobradas = 0, calculadas = 0, parciales = 0;
     const folios = new Set();
     const aplicar = (v, pago, sinMonto)=>{
-      const estaba = v.estadoCobroFG==='cobrado';
+      const estaba = estadoCobro(v)==='cobrado';
       if(completar && pago && pago.monto>0 && completarCalculoConPago(v, pago.monto, pago.moneda)) calculadas++;
       if(pago){ if(registrarPagoComision(v, pago)) pagos++; }
       else if(sinMonto && !estaba){ v.estadoCobroFG = 'cobrado'; v.fechaCobroFG = fecha; }
-      if(!estaba && v.estadoCobroFG==='cobrado') cobradas++;
+      if(!estaba && estadoCobro(v)==='cobrado') cobradas++;
+      else if(!estaba && estadoCobro(v)==='parcial' && !folios.has(folioV(v.folio))) parciales++;
       folios.add(folioV(v.folio));
     };
     mod.forEach(({ v, linea })=> aplicar(v, linea.monto!=null ? { fecha, monto: linea.monto, moneda: linea.moneda, reporte: `Reporte Alta ${fmtDate(fecha)}` } : null, true));
     corp.forEach(({ f, e })=> aplicar(e.v, { fecha, monto: f.l.monto, moneda: f.l.moneda, reporte: `Reporte Alta ${fmtDate(fecha)} — Fact. ${f.l.factura}`, ref: refLineaCorp(fecha, f.l) }, false));
     registrarAuditoria('editar', 'venta', (mod[0]||{}).v ? mod[0].v.id : corp[0].e.v.id, `Conciliación reporte Alta ${fmtDate(fecha)}: ${pagos} pago(s) registrados, ${cobradas} venta(s) pasaron a cobradas${calculadas?`, ${calculadas} comisión(es) calculada(s)`:''} (${Array.from(folios).join(', ')})`);
     save(); cerrar(); render();
-    alert(`Listo: ${pagos} pago(s) registrados y ${cobradas} venta(s) marcadas como cobradas (fecha ${fmtDate(fecha)}).${calculadas?` ${calculadas} venta(s) quedaron con su comisión calculada.`:''}`);
+    alert(`Listo: ${pagos} pago(s) registrados y ${cobradas} venta(s) quedaron cobradas completas (fecha ${fmtDate(fecha)}).${parciales?` ${parciales} venta(s) tienen cobro parcial: aún falta parte de la comisión.`:''}${calculadas?` ${calculadas} venta(s) quedaron con su comisión calculada.`:''}`);
   };
 }
 
 // ---------------- Pagos de comisión de una venta ----------------
-function abrirPagosVenta(ventaId){
+function abrirPagosVenta(ventaId, opciones){
+  const opc = opciones || {};
   const v = state.ventas.find(x=>x.id===ventaId);
   if(!v) return;
   const cli = state.clientes.find(c=>c.id===v.clienteId);
@@ -4598,7 +4679,7 @@ function abrirPagosVenta(ventaId){
   ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:9999;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:24px 12px;';
   const pintar = ()=>{
     const pagos = pagosDe(v);
-    const esperado = comisionFG(v), pagado = totalPagado(v);
+    const esperado = comisionFG(v), pagado = totalPagado(v), estado = estadoCobro(v), saldo = saldoCobro(v), dif = diferenciaCobro(v);
     ov.innerHTML = `
       <div class="card" style="max-width:720px;width:100%;padding:20px;background:var(--bg,#fff);">
         <h2 style="margin:0 0 4px;">💵 Pagos de comisión — ${folioV(v.folio)}</h2>
@@ -4606,8 +4687,11 @@ function abrirPagosVenta(ventaId){
         <div style="display:flex;gap:18px;flex-wrap:wrap;margin-bottom:12px;">
           <div><div class="hint">Comisión FG esperada (CRM)</div><div class="num" style="font-weight:700;">${fmtMonedaVal(esperado, v.moneda)}</div></div>
           <div><div class="hint">Total pagado</div><div class="num" style="font-weight:700;">${fmtMonedaVal(pagado, v.moneda)}</div></div>
-          <div><div class="hint">Estado de cobro</div><div><span class="pill ${v.estadoCobroFG==='cobrado'?'pill-green':'pill-red'}">${v.estadoCobroFG==='cobrado'?'Cobrado '+fmtDate(v.fechaCobroFG):'Pendiente'}</span></div></div>
+          <div><div class="hint">Saldo por cobrar</div><div class="num" style="font-weight:700;">${fmtMonedaVal(saldo, v.moneda)}</div></div>
+          <div><div class="hint">Estado de cobro</div><div><span class="pill ${CLASE_COBRO[estado]}">${ETIQUETA_COBRO[estado]}${estado==='cobrado'&&v.fechaCobroFG?' '+fmtDate(v.fechaCobroFG):''}</span></div></div>
         </div>
+        <p class="hint" style="margin:0 0 10px;">Registra cada pago <b>sin IGV</b>, tal como viene en el reporte de Alta. El IGV de tu factura a Alta no es comisión: se declara a SUNAT. La venta pasa a «Cobrado» cuando lo pagado llega a la comisión esperada (se acepta una diferencia de hasta 2 % o ${fmtMonedaVal(1, v.moneda)}).</p>
+        ${v.cobroCerrado ? `<div style="background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:12.5px;">✔ Dado por cobrado el ${fmtDate(v.cobroCerradoFecha)}${v.cobroCerradoPor?' por '+escHTML(v.cobroCerradoPor):''}${dif!==null?` con una diferencia de ${fmtMonedaVal(dif, v.moneda)}`:''}${v.cobroCerradoNota?' — '+escHTML(v.cobroCerradoNota):''}. ${editable?'<a href="#" id="pgReabrir">Reabrir el cobro</a>':''}</div>` : (editable && estado==='parcial' ? `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;font-size:12.5px;"><span>¿Alta ya no pagará más (por ejemplo, la tasa real era menor)?</span><input type="text" id="pgNotaCierre" placeholder="Motivo de la diferencia" style="flex:1;min-width:180px;"><button class="btn btn-sm" id="pgCerrarCobro">Dar por cobrado</button></div>` : '')}
         <div style="border:1px solid var(--border);border-radius:8px;overflow:auto;max-height:300px;"><table>
           <thead><tr><th>Fecha</th><th>Monto</th><th>Reporte / detalle</th><th></th></tr></thead>
           <tbody>${pagos.length ? pagos.map(p=>`<tr><td>${fmtDate(p.fecha)}</td><td class="num" style="${(Number(p.monto)||0)<0?'color:#B8483A;':''}">${fmtMonedaVal(p.monto, p.moneda||v.moneda)}</td><td>${(p.reporte||'')}${p.nota?' — '+p.nota:''}</td><td>${editable?`<button class="btn btn-ghost btn-sm" data-borrar-pago="${p.id}" title="Eliminar este pago">✕</button>`:''}</td></tr>`).join('') : '<tr class="empty-row"><td colspan="4">Todavía no hay pagos registrados para esta venta.</td></tr>'}</tbody>
@@ -4615,7 +4699,7 @@ function abrirPagosVenta(ventaId){
         ${editable ? `<div class="panel-title" style="margin-top:14px;">Registrar un pago</div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;">
           <div class="field"><label>Fecha</label><input type="date" id="pgFecha" value="${todayISO()}"></div>
-          <div class="field"><label>Monto (negativo si es extorno)</label><input type="number" step="0.01" id="pgMonto" style="width:130px;"></div>
+          <div class="field"><label>Monto (negativo si es extorno)</label><input type="number" step="0.01" id="pgMonto" style="width:130px;" value="${opc.montoSugerido>0 && !pagos.some(p=>p.fecha===todayISO() && Math.abs((Number(p.monto)||0)-opc.montoSugerido)<0.005) ? (Math.round(opc.montoSugerido*100)/100) : ''}"></div>
           <div class="field"><label>Moneda</label><select id="pgMoneda"><option value="PEN" ${v.moneda!=='USD'?'selected':''}>S/</option><option value="USD" ${v.moneda==='USD'?'selected':''}>US$</option></select></div>
           <div class="field" style="flex:1;min-width:160px;"><label>Reporte / detalle</label><input type="text" id="pgReporte" placeholder="Ej.: Reporte Alta 30/09/2026, cuota 3"></div>
           <button class="btn btn-primary" id="pgAgregar">Agregar pago</button>
@@ -4623,10 +4707,26 @@ function abrirPagosVenta(ventaId){
         <div style="display:flex;justify-content:flex-end;margin-top:14px;"><button class="btn btn-ghost" id="pgCerrar">Cerrar</button></div>
       </div>`;
     ov.querySelector('#pgCerrar').onclick = cerrar;
+    const btnCerrarCobro = ov.querySelector('#pgCerrarCobro'); if(btnCerrarCobro) btnCerrarCobro.onclick = ()=>{
+      const nota = ov.querySelector('#pgNotaCierre').value.trim();
+      if(!nota){ alert('Escribe el motivo de la diferencia (por ejemplo: «tasa real 15 %»).'); return; }
+      v.cobroCerrado = true; v.cobroCerradoNota = nota; v.cobroCerradoFecha = todayISO(); v.cobroCerradoPor = (sesionEfectiva()||{}).nombre || (sesionUsuario&&sesionUsuario.rol==='admin'?'Administrador':'');
+      v.fechaCobroFG = ''; sincronizarEstadoCobro(v);
+      registrarAuditoria('editar', 'venta', v.id, `Cobro de comisión ${folioV(v.folio)} dado por cobrado con diferencia de ${fmtMonedaVal(diferenciaCobro(v)||0, v.moneda)}: ${nota}`);
+      save(); pintar();
+    };
+    const lnkReabrir = ov.querySelector('#pgReabrir'); if(lnkReabrir) lnkReabrir.onclick = (e)=>{
+      e.preventDefault();
+      delete v.cobroCerrado; delete v.cobroCerradoNota; delete v.cobroCerradoFecha; delete v.cobroCerradoPor;
+      v.estadoCobroFG = 'pendiente'; v.fechaCobroFG = ''; sincronizarEstadoCobro(v);
+      registrarAuditoria('editar', 'venta', v.id, `Cobro de comisión ${folioV(v.folio)} reabierto`);
+      save(); pintar();
+    };
     ov.querySelectorAll('[data-borrar-pago]').forEach(b=> b.onclick = ()=>{
       const p = pagosDe(v).find(x=>x.id===b.dataset.borrarPago);
       if(!p || !confirm(`¿Eliminar el pago de ${fmtMonedaVal(p.monto, p.moneda||v.moneda)} del ${fmtDate(p.fecha)}?`)) return;
       v.pagosComision = pagosDe(v).filter(x=>x.id!==p.id);
+      sincronizarEstadoCobro(v);
       registrarAuditoria('editar', 'venta', v.id, `Pago de comisión eliminado ${folioV(v.folio)}: ${fmtMonedaVal(p.monto, p.moneda||v.moneda)} del ${fmtDate(p.fecha)}`);
       save(); pintar();
     });
@@ -6382,8 +6482,9 @@ function b360CasoVenta(v, hoy){
       'Confirmar el pago de las cuotas con la aseguradora', hoy);
   }
   const d0 = diasComisionSinCobro(v);
-  if(d0!==null && d0>45) add(d0>90?'urgente':'seguimiento','Comisiones','Comisión sin pago registrado', v.vigenciaInicio || v.fechaVenta, d0,
-    `Comisión sin pago registrado (${d0} días desde el inicio de vigencia)`, 'Reclamar la comisión en la liquidación de Alta', hoy);
+  const parcialCom = estadoCobro(v)==='parcial';
+  if(d0!==null && d0>45) add(d0>90?'urgente':'seguimiento','Comisiones', parcialCom ? 'Comisión cobrada en parte' : 'Comisión sin pago registrado', v.vigenciaInicio || v.fechaVenta, d0,
+    parcialCom ? `Falta cobrar ${fmtMonedaVal(saldoCobro(v), v.moneda)} (${d0} días desde el último pago)` : `Comisión sin pago registrado (${d0} días desde el inicio de vigencia)`, 'Reclamar la comisión en la liquidación de Alta', hoy);
   if(!v.numeroPoliza){ caso.pend.push('Falta número de póliza'); caso.sem = b360Peor(caso.sem, 'seguimiento'); }
   if(/APROXIMADO/.test(v.notas||'')) caso.pend.push('Prima y/o vigencia aproximadas: corregir con la póliza');
   return caso;
@@ -8114,6 +8215,7 @@ function importarAccionesCorreo(data){
     v.pagosComision = pagosDe(v).filter(x=>x.id!==p.id);
     // si era el único pago, la comisión vuelve a quedar pendiente de cobro
     if(!pagosDe(v).some(x=>(Number(x.monto)||0)>0) && v.estadoCobroFG==='cobrado' && v.fechaCobroFG===p.fecha){ v.estadoCobroFG = 'pendiente'; v.fechaCobroFG = ''; }
+    sincronizarEstadoCobro(v);
     agregarNotaVenta(v, a.motivo ? `Se quitó el pago de ${fmtMonedaVal(p.monto, p.moneda||v.moneda)} del ${fmtDate(p.fecha)}: ${a.motivo}` : '');
     registrarAuditoria('editar','venta',v.id,`Pago de comisión eliminado ${folioV(v.folio)}: ${fmtMonedaVal(p.monto, p.moneda||v.moneda)} del ${fmtDate(p.fecha)} (importado)${a.motivo?' — '+a.motivo:''}`); r.pagosQuitados++; });
   (data.notas||[]).forEach(a=>{ const v = ventaDeAccion(a); if(!v){ noEncontrada(a); return; } if(agregarNotaVenta(v, a.nota)){ registrarAuditoria('editar','venta',v.id,`Nota en ${descVentaAud(v)} (importado)`); r.notas++; } else r.omitidos++; });
@@ -8893,7 +8995,7 @@ function cobradoVentaEnPeriodo(v, desde, hasta){
       if(f>=desde && f<=hasta){ r[(p.moneda||v.moneda)==='USD'?'USD':'PEN'] += Number(p.monto)||0; }
       if((Number(p.monto)||0)>0 && f>r.ultimo) r.ultimo = f;
     });
-  } else if(v.estadoCobroFG==='cobrado'){
+  } else if(estadoCobro(v)==='cobrado'){
     const f = v.fechaCobroFG || v.fechaVenta || '';
     if(f>=desde && f<=hasta) r[v.moneda==='USD'?'USD':'PEN'] += comisionFG(v);
     r.ultimo = f;
@@ -10408,7 +10510,7 @@ function modalVenta(){
     ${esAsesorSesion() ? `<p class="modal-hint">Tu comisión la define el administrador después de revisar la venta.</p>` : ''}
     <div class="field-row">
       <div class="field"><label>Comisión al asesor</label><select id="mTipoComAsesor" style="width:100%;" ${esAsesorSesion()?'disabled':''}>
-        <option value="porcentaje" ${v.tipoComisionAsesor==='porcentaje'?'selected':''}>% del total</option>
+        <option value="porcentaje" ${v.tipoComisionAsesor==='porcentaje'?'selected':''}>% de la comisión 100 % (máx. el % de FG)</option>
         <option value="fijo" ${v.tipoComisionAsesor==='fijo'?'selected':''}>Monto fijo (misma moneda de la venta)</option>
         <option value="ninguna" ${v.tipoComisionAsesor==='ninguna'?'selected':''}>Sin comisión a asesor</option>
       </select></div>
@@ -10917,9 +11019,16 @@ function wireModal(){
       if(tipo==='porcentaje') monto = total*val/100; else if(tipo==='fijo') monto = val;
       const fm = n => fmtMonedaVal(n, monedaSel.value);
       comisionAsesorValorEl.textContent = tipo==='ninguna' ? 'S/ 0.00' : fm(monto);
-      let txt = tipo==='ninguna' ? 'Esta venta no genera comisión a un asesor.' : `Margen para FG: ${fm(comisionFGActual-monto)}`;
-      if(monedaSel.value==='USD') txt += ` (equiv. ${fmtMoney((comisionFGActual-monto)*(Number(state.tipoCambio)||1))} al TC actual)`;
+      // Reparto: el % del asesor se aplica sobre la comisión 100 %, pero sale de la parte de FG (nunca puede pasarla)
+      let txt;
+      if(tipo==='ninguna') txt = 'Esta venta no genera comisión a un asesor.';
+      else if(esSeguro(prodSel.value)) txt = `Comisión 100 %: ${fm(total)} · FG recibe (${pctFG} %): ${fm(comisionFGActual)} · Asesor${tipo==='porcentaje'?` (${val} % de ${fm(total)})`:''}: ${fm(monto)} · Le queda a FG: ${fm(comisionFGActual-monto)} (sin IGV)`;
+      else txt = `Margen para FG: ${fm(comisionFGActual-monto)}`;
+      if(tipo!=='ninguna' && monedaSel.value==='USD') txt += ` (equiv. ${fmtMoney((comisionFGActual-monto)*(Number(state.tipoCambio)||1))} al TC actual)`;
+      const excede = tipo!=='ninguna' && esSeguro(prodSel.value) && ((tipo==='porcentaje' && val>pctFG) || monto > comisionFGActual + 0.005);
+      if(excede) txt = `⚠ La comisión del asesor no puede ser mayor que la parte de FG (${pctFG} % = ${fm(comisionFGActual)}). ` + txt;
       hint.textContent = txt;
+      hint.style.color = excede ? 'var(--danger)' : '';
       updateIGVHint();
       actualizarComparacionRenovacion();
       autoCronograma();
@@ -11648,6 +11757,15 @@ function wireModal(){
       if(data.soatVigenciaInicio && data.soatVigenciaFin && data.soatVigenciaFin <= data.soatVigenciaInicio){ irAPestanaModal('poliza'); const el=document.getElementById('mSoatFin'); if(el) el.style.borderColor='var(--danger)'; mostrarErrorModal(`El fin de vigencia del SOAT (${fmtDate(data.soatVigenciaFin)}) debe ser posterior a su inicio (${fmtDate(data.soatVigenciaInicio)}).`); return; }
       const requiereComisionAhora = modoComisionAseguradora==='fijo' || editing.calculoComision;
       if(requiereComisionAhora && (!data.comisionTotal || data.comisionTotal<=0)){ irAPestanaModal('comisiones'); mostrarErrorModal('Falta ingresar un monto de Comisión válido, mayor a 0 (pestaña "Comisiones").'); return; }
+      // El asesor cobra de la parte de FG: su % (sobre la comisión 100 %) nunca puede pasar el % de FG (máx. 70 %).
+      // Una venta antigua que ya venía así se puede guardar si no se tocó la comisión del asesor.
+      if(esSeguro(data.tipoProducto) && data.tipoComisionAsesor!=='ninguna'){
+        const pctFGv = Number(data.porcentajeFG)||70, cfg = (Number(data.comisionTotal)||0)*pctFGv/100;
+        const excede = (data.tipoComisionAsesor==='porcentaje' && (Number(data.valorComisionAsesor)||0) > pctFGv) || (data.tipoComisionAsesor==='fijo' && cfg>0 && (Number(data.valorComisionAsesor)||0) > cfg + 0.005);
+        const previa = editing.id ? state.ventas.find(x=>x.id===editing.id) : null;
+        const sinCambios = previa && previa.tipoComisionAsesor===data.tipoComisionAsesor && Number(previa.valorComisionAsesor||0)===Number(data.valorComisionAsesor||0) && Number(previa.porcentajeFG||70)===pctFGv && Math.abs((Number(previa.comisionTotal)||0)-(Number(data.comisionTotal)||0))<0.005;
+        if(excede && !sinCambios){ irAPestanaModal('comisiones'); mostrarErrorModal(`La comisión del asesor no puede ser mayor que la parte de FG (${pctFGv} %${cfg>0?' = '+fmtMonedaVal(cfg, data.moneda):''}). Revisa el % o el monto del asesor (pestaña "Comisiones").`); return; }
+      }
       if(data.numeroPoliza){
         // un endoso o una renovación del mismo cliente comparten el N° de la póliza: no es un error
         const polizaDuplicada = state.ventas.find(v=> v.id!==editing.id && v.numeroPoliza && String(v.numeroPoliza).trim().toLowerCase()===String(data.numeroPoliza).trim().toLowerCase()
@@ -11894,7 +12012,7 @@ function datosReporteMensual(ym){
   const res = resumenComisiones(ventasMes);
   const cob = cobradoEnMes(state.ventas.filter(ventaSeguroActiva), ym);
   const porCobrar = { PEN:0, USD:0 };
-  ventasMes.forEach(v=>{ if(v.estadoCobroFG==='cobrado') return; porCobrar[v.moneda==='USD'?'USD':'PEN'] += Math.max(0, comisionFG(v) - Math.max(0, totalPagado(v))); });
+  ventasMes.forEach(v=>{ porCobrar[v.moneda==='USD'?'USD':'PEN'] += saldoCobro(v); });
   const comisiones = {
     total: repSumar(ventasMes, v=> v.comisionTotal),
     fg: { PEN: res.fgPEN, USD: res.fgUSD },

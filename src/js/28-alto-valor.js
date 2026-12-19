@@ -21,7 +21,7 @@ function cobradoVentaEnPeriodo(v, desde, hasta){
       if(f>=desde && f<=hasta){ r[(p.moneda||v.moneda)==='USD'?'USD':'PEN'] += Number(p.monto)||0; }
       if((Number(p.monto)||0)>0 && f>r.ultimo) r.ultimo = f;
     });
-  } else if(v.estadoCobroFG==='cobrado'){
+  } else if(estadoCobro(v)==='cobrado'){
     const f = v.fechaCobroFG || v.fechaVenta || '';
     if(f>=desde && f<=hasta) r[v.moneda==='USD'?'USD':'PEN'] += comisionFG(v);
     r.ultimo = f;

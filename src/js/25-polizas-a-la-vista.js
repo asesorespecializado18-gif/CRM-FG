@@ -617,6 +617,7 @@ function importarAccionesCorreo(data){
     v.pagosComision = pagosDe(v).filter(x=>x.id!==p.id);
     // si era el único pago, la comisión vuelve a quedar pendiente de cobro
     if(!pagosDe(v).some(x=>(Number(x.monto)||0)>0) && v.estadoCobroFG==='cobrado' && v.fechaCobroFG===p.fecha){ v.estadoCobroFG = 'pendiente'; v.fechaCobroFG = ''; }
+    sincronizarEstadoCobro(v);
     agregarNotaVenta(v, a.motivo ? `Se quitó el pago de ${fmtMonedaVal(p.monto, p.moneda||v.moneda)} del ${fmtDate(p.fecha)}: ${a.motivo}` : '');
     registrarAuditoria('editar','venta',v.id,`Pago de comisión eliminado ${folioV(v.folio)}: ${fmtMonedaVal(p.monto, p.moneda||v.moneda)} del ${fmtDate(p.fecha)} (importado)${a.motivo?' — '+a.motivo:''}`); r.pagosQuitados++; });
   (data.notas||[]).forEach(a=>{ const v = ventaDeAccion(a); if(!v){ noEncontrada(a); return; } if(agregarNotaVenta(v, a.nota)){ registrarAuditoria('editar','venta',v.id,`Nota en ${descVentaAud(v)} (importado)`); r.notas++; } else r.omitidos++; });
