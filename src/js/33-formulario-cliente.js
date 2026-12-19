@@ -14,6 +14,8 @@ function modalCliente(){
         <option value="DNI" ${(c.tipoDocumento||'DNI')==='DNI'?'selected':''}>DNI</option>
         <option value="RUC" ${c.tipoDocumento==='RUC'?'selected':''}>RUC</option>
         <option value="CE" ${c.tipoDocumento==='CE'?'selected':''}>Carnet de Extranjería</option>
+        <option value="PASAPORTE" ${c.tipoDocumento==='PASAPORTE'?'selected':''}>Pasaporte</option>
+        ${c.tipoDocumento && !['DNI','RUC','CE','PASAPORTE'].includes(c.tipoDocumento) ? `<option value="${escHTML(c.tipoDocumento)}" selected>${escHTML(c.tipoDocumento)} (dato guardado)</option>` : ''}
       </select></div>
       <div class="field" style="flex:1;"><label>N° de documento *</label><input type="text" id="mDocumento" style="width:100%;" value="${escHTML(c.documento||'')}" placeholder="Obligatorio"></div>
     </div>

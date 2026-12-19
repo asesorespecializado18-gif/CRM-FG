@@ -568,40 +568,66 @@ function restaurarDePapelera(item){
 function abrirHistorialAuditoria(){
   const ETIQUETAS_ACCION = { crear:'🟢 Creó', editar:'✏️ Editó', eliminar:'🗑 Eliminó', restaurar:'↩ Restauró', importar:'📥 Importó', exportar:'⬇ Descargó' };
   const host = document.createElement('div'); host.id = 'auditoriaHost';
+  // completo = null: se ven los últimos meses ya cargados. completo = { desde, hasta, entradas, cargando, error }: historial completo de la nube
+  let completo = null;
+  const filtros = { autor:'todos', accion:'todos', texto:'' };
+  const normTxt = t => String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
   const pintar = () => {
-    const filtroAutor = document.getElementById('fAudAutor') ? document.getElementById('fAudAutor').value : 'todos';
-    const filtroAccion = document.getElementById('fAudAccion') ? document.getElementById('fAudAccion').value : 'todos';
-    const autores = Array.from(new Set((state.auditoria||[]).map(a=>a.autor))).sort();
-    let entradas = (state.auditoria||[]).slice();
-    if(filtroAutor!=='todos') entradas = entradas.filter(a=>a.autor===filtroAutor);
-    if(filtroAccion!=='todos') entradas = entradas.filter(a=>a.accion===filtroAccion);
+    const base = completo ? (completo.entradas||[]) : (state.auditoria||[]);
+    const autores = Array.from(new Set(base.map(a=>a.autor).filter(Boolean))).sort();
+    let entradas = base.slice();
+    if(filtros.autor!=='todos') entradas = entradas.filter(a=>a.autor===filtros.autor);
+    if(filtros.accion!=='todos') entradas = entradas.filter(a=>a.accion===filtros.accion);
+    if(filtros.texto.trim()){ const t = normTxt(filtros.texto.trim()); entradas = entradas.filter(a=> normTxt(a.descripcion).includes(t) || normTxt(a.autor).includes(t)); }
+    const LIMITE = completo ? 1000 : 300;
+    const opt = (v, l) => `<option value="${v}" ${filtros.accion===v?'selected':''}>${l}</option>`;
     host.innerHTML = `
-      <div class="modal-backdrop"><div class="modal">
-        <h2>📋 Historial de auditoría</h2>
-        <p class="modal-hint">Quién creó, editó o eliminó cada registro, y cuándo. Se conservan los últimos 3000 movimientos.</p>
+      <div class="modal-backdrop"><div class="modal" style="max-width:900px;">
+        <h2>📋 Historial de auditoría${completo ? ' — completo' : ''}</h2>
+        <p class="modal-hint">${completo
+          ? 'Todos los cambios guardados en la nube. Elige un rango de fechas (o déjalo vacío para traer todo) y presiona «Buscar».'
+          : `Quién creó, editó o eliminó cada registro, y cuándo. Aquí se ven los últimos ${AUDITORIA_MESES_EN_PANTALLA} meses; nada se borra: lo anterior está en «Ver historial completo».`}</p>
+        ${completo ? `<div class="field-row" style="margin-bottom:6px;align-items:flex-end;">
+          <div class="field"><label>Desde</label><input type="date" id="fAudDesde" value="${escHTML(completo.desde||'')}"></div>
+          <div class="field"><label>Hasta</label><input type="date" id="fAudHasta" value="${escHTML(completo.hasta||'')}"></div>
+          <div class="field" style="flex:0;"><button class="btn btn-primary" id="audBuscar" ${completo.cargando?'disabled':''}>${completo.cargando ? 'Buscando…' : 'Buscar'}</button></div>
+        </div>` : ''}
         <div class="field-row" style="margin-bottom:10px;">
-          <div class="field"><label>Autor</label><select id="fAudAutor"><option value="todos">Todos</option>${autores.map(a=>`<option value="${a}" ${filtroAutor===a?'selected':''}>${a}</option>`).join('')}</select></div>
+          <div class="field"><label>Usuario</label><select id="fAudAutor"><option value="todos">Todos</option>${autores.map(a=>`<option value="${escHTML(a)}" ${filtros.autor===a?'selected':''}>${escHTML(a)}</option>`).join('')}</select></div>
           <div class="field"><label>Acción</label><select id="fAudAccion">
-            <option value="todos" ${filtroAccion==='todos'?'selected':''}>Todas</option>
-            <option value="crear" ${filtroAccion==='crear'?'selected':''}>Creaciones</option>
-            <option value="editar" ${filtroAccion==='editar'?'selected':''}>Ediciones</option>
-            <option value="eliminar" ${filtroAccion==='eliminar'?'selected':''}>Eliminaciones</option>
-            <option value="restaurar" ${filtroAccion==='restaurar'?'selected':''}>Restauraciones</option>
-            <option value="importar" ${filtroAccion==='importar'?'selected':''}>Cargas e importaciones</option>
-            <option value="exportar" ${filtroAccion==='exportar'?'selected':''}>Descargas</option>
+            ${opt('todos','Todas')}${opt('crear','Creaciones')}${opt('editar','Ediciones')}${opt('eliminar','Eliminaciones')}${opt('restaurar','Restauraciones')}${opt('importar','Cargas e importaciones')}${opt('exportar','Descargas')}
           </select></div>
+          <div class="field" style="flex:1.4;"><label>Cliente, póliza o texto</label><input type="text" id="fAudTexto" value="${escHTML(filtros.texto)}" placeholder="Ej.: Pérez, V-0123, SN-0004…"></div>
         </div>
-        <div class="card" style="padding:0;max-height:380px;overflow-y:auto;">
-          <table><thead><tr><th>Fecha</th><th>Autor</th><th>Acción</th><th>Descripción</th></tr></thead><tbody>
-            ${entradas.length===0 ? `<tr class="empty-row"><td colspan="4">No hay movimientos que coincidan con el filtro.</td></tr>` : entradas.slice(0,300).map(a=>`<tr><td style="white-space:nowrap;">${new Date(a.fecha).toLocaleString('es-PE',{dateStyle:'short',timeStyle:'short'})}</td><td>${a.autor}</td><td>${ETIQUETAS_ACCION[a.accion]||a.accion}</td><td>${escHTML(a.descripcion||'')}</td></tr>`).join('')}
+        ${completo && completo.error ? `<div class="login-error" style="margin-bottom:8px;">No se pudo leer el historial completo: ${escHTML(completo.error)}</div>` : ''}
+        <div class="card" style="padding:0;max-height:420px;overflow-y:auto;">
+          <table><thead><tr><th>Fecha</th><th>Usuario</th><th>Acción</th><th>Descripción</th></tr></thead><tbody>
+            ${completo && completo.cargando ? `<tr class="empty-row"><td colspan="4">Buscando en la nube…</td></tr>`
+              : completo && !completo.entradas ? `<tr class="empty-row"><td colspan="4">Elige las fechas y presiona «Buscar».</td></tr>`
+              : entradas.length===0 ? `<tr class="empty-row"><td colspan="4">No hay movimientos que coincidan con el filtro.</td></tr>`
+              : entradas.slice(0,LIMITE).map(a=>`<tr><td style="white-space:nowrap;">${new Date(a.fecha).toLocaleString('es-PE',{dateStyle:'short',timeStyle:'short'})}</td><td>${escHTML(a.autor||'')}${a.vistaComo ? `<div class="hint" style="font-size:11px;">viendo como ${escHTML(a.vistaComo)}</div>` : ''}</td><td>${ETIQUETAS_ACCION[a.accion]||escHTML(a.accion||'')}</td><td>${escHTML(a.descripcion||'')}</td></tr>`).join('')}
           </tbody></table>
-          ${entradas.length>300 ? `<div class="hint" style="padding:10px;">Mostrando los 300 más recientes de ${entradas.length}.</div>` : ''}
+          ${entradas.length>LIMITE ? `<div class="hint" style="padding:10px;">Mostrando los ${LIMITE} más recientes de ${entradas.length}. Usa los filtros para acotar.</div>` : ''}
         </div>
-        <div class="modal-actions"><button class="btn" id="auditoriaCerrar">Cerrar</button></div>
+        <div class="modal-actions">
+          ${completo ? `<button class="btn btn-ghost" id="audRecientes">← Volver a los últimos ${AUDITORIA_MESES_EN_PANTALLA} meses</button>` : `<button class="btn btn-ghost" id="audCompleto">🔎 Ver historial completo</button>`}
+          <button class="btn" id="auditoriaCerrar">Cerrar</button>
+        </div>
       </div></div>`;
     document.getElementById('auditoriaCerrar').onclick = () => host.remove();
-    document.getElementById('fAudAutor').onchange = pintar;
-    document.getElementById('fAudAccion').onchange = pintar;
+    document.getElementById('fAudAutor').onchange = e => { filtros.autor = e.target.value; pintar(); };
+    document.getElementById('fAudAccion').onchange = e => { filtros.accion = e.target.value; pintar(); };
+    const ft = document.getElementById('fAudTexto');
+    ft.oninput = () => { filtros.texto = ft.value; clearTimeout(pintar._t); pintar._t = setTimeout(()=>{ pintar(); const f2 = document.getElementById('fAudTexto'); if(f2){ f2.focus(); f2.setSelectionRange(f2.value.length, f2.value.length); } }, 300); };
+    const bc = document.getElementById('audCompleto'); if(bc) bc.onclick = () => { completo = { desde:'', hasta:'', entradas:null }; filtros.autor = 'todos'; pintar(); };
+    const br = document.getElementById('audRecientes'); if(br) br.onclick = () => { completo = null; filtros.autor = 'todos'; pintar(); };
+    const bb = document.getElementById('audBuscar'); if(bb) bb.onclick = async () => {
+      completo.desde = document.getElementById('fAudDesde').value; completo.hasta = document.getElementById('fAudHasta').value;
+      completo.cargando = true; completo.error = ''; pintar();
+      try{ completo.entradas = await consultarHistorialCompleto(completo.desde, completo.hasta); }
+      catch(e){ completo.error = (e && (e.code||e.message)) || String(e); completo.entradas = []; }
+      completo.cargando = false; if(document.body.contains(host)) pintar();
+    };
   };
   document.getElementById('crm-app').appendChild(host);
   pintar();

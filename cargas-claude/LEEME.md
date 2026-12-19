@@ -15,7 +15,7 @@ Claude prepara cambios para el CRM (pagos de comisión, anulaciones, renovacione
 ## Puesta en marcha (una sola vez)
 
 1. **Firebase › Authentication › Users › Agregar usuario**: correo `claude-bot@altacorredores.com` y una clave larga que usted invente. No la comparta con nadie, tampoco con Claude.
-2. **Firebase › Firestore Database › Reglas**: pegar `firestore.rules` y Publicar. **Firebase › Storage › Reglas**: pegar `storage.rules` y Publicar.
+2. **Reglas de Firebase**: ya están publicadas con la lista de correos del equipo (dic-2026). `firestore.rules` y `storage.rules` de esta carpeta son solo **plantillas** (sin los correos reales, porque el repositorio es público). Si alguna vez hay que volver a pegarlas, primero reemplace `CORREO_DEL_EQUIPO_1, 2, 3` por los correos reales; nunca use una versión que deje entrar a «cualquier usuario con sesión».
 3. **GitHub › CRM-FG › Settings › Secrets and variables › Actions › New repository secret**: `CRM_BOT_EMAIL` (el correo) y `CRM_BOT_PASSWORD` (la clave).
 4. **CRM › Cobro de Comisiones › 🤖 Cargas de Claude › Activar cargas de Claude**: copia la llave pública que aparece y pégasela a Claude en el chat (no es secreta). Claude la guarda como `cargas-claude/llave-publica.pem`.
 

@@ -514,6 +514,14 @@ function aplicarPlanCicloExcel(plan){
     else actualizados++;
     const detalle = fila.cambios.map(ch=> `${ch.col.h}: «${ch.antes||'—'}» → «${ch.despues}»`).join('; ');
     registrarAuditoria(fila.nuevo?'crear':'editar', ent.entidad, rec.id, `${fila.nuevo?'Nuevo desde Excel':'Editado desde Excel'}: ${ent.etiqueta(rec)}${detalle?' — '+detalle:''}`.slice(0,900));
+    // Siniestros: un cambio de estado, notas, pendientes o próximo paso hecho en Excel también queda en la bitácora (igual que en el formulario)
+    if(ent.entidad==='siniestro' && !fila.nuevo && ctx.gestion){
+      const folioSin = 'SN-' + String(rec.folio||0).padStart(4,'0');
+      registrarGestionRapida({ clienteId: rec.clienteId || '', ventaId: rec.ventaId || '', siniestroId: rec.id, area:'Siniestros',
+        accion: `Gestión de siniestro ${folioSin} – ${estadoSin(rec).label} (desde Excel)`, resultado: detalle.slice(0,600),
+        pendientes: rec.documentosPendientes || '', proximaGestion: rec.proximoPaso || '', fechaSeguimiento: siniestroAbierto(rec) ? (rec.fechaCompromiso || '') : '',
+        observaciones: rec.comentarioGestion || '', estado: 'resuelto' });
+    }
   });
   return { nuevos, actualizados, campos };
 }

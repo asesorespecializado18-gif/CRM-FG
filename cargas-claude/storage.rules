@@ -1,10 +1,16 @@
 rules_version = '2';
-// Reglas de Storage (PDF y archivos adjuntos): el usuario de Claude no puede ver ni subir archivos.
-// Se pegan en Firebase › Storage › Reglas › Publicar.
+// Reglas de Storage (PDF y archivos adjuntos): SOLO las personas de la lista.
+// IMPORTANTE: esto es una PLANTILLA. Las reglas vigentes (con los correos reales) están publicadas en Firebase › Storage › Reglas.
+// Si hay que volver a pegarlas, reemplace CORREO_DEL_EQUIPO_1, 2, 3… por los correos reales antes de Publicar.
+// El usuario de Claude no está en la lista: no puede ver ni subir archivos.
 service firebase.storage {
   match /b/{bucket}/o {
     match /{allPaths=**} {
-      allow read, write: if request.auth != null && request.auth.token.email != 'claude-bot@altacorredores.com';
+      allow read, write: if request.auth != null && request.auth.token.email in [
+        'CORREO_DEL_EQUIPO_1',
+        'CORREO_DEL_EQUIPO_2',
+        'CORREO_DEL_EQUIPO_3'
+      ];
     }
   }
 }

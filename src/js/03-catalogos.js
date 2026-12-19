@@ -184,11 +184,14 @@ function marcarAltaCliente(cli, origen){
   if(origen) cli.origenAlta = origen;
   return cli;
 }
+// Altas de clientes antiguos sacadas del historial completo de la nube (solo en memoria: no se guardan en ningún registro)
+let altasHistoricasClientes = {};
 // Alta de un cliente: la guardada, o la del historial de cambios para clientes antiguos (aprox = true)
 function altaCliente(c){
   if(!c) return null;
   if(c.fechaAlta) return { fecha: c.fechaAlta, por: c.registradoPor || '', aprox: false };
-  const a = (state.auditoria||[]).filter(x=> x && x.entidad==='cliente' && x.accion==='crear' && x.entidadId===c.id).pop();
+  const a = (state.auditoria||[]).filter(x=> x && x.entidad==='cliente' && x.accion==='crear' && x.entidadId===c.id).pop()
+    || altasHistoricasClientes[c.id]; // altas de más de 3 meses (se leen aparte del historial completo)
   return a ? { fecha: a.fecha, por: a.autor || '', aprox: true } : null;
 }
 function extraColsCliente(c){
@@ -257,14 +260,27 @@ function ordenarHistorial(){
 }
 function descSegAud(s){ const cli = s && s.clienteId && state.clientes.find(c=>c.id===s.clienteId); return s ? `${cli?cli.nombre:(s.clienteNombre||'prospecto')}${s.producto?' ('+prodLabel(s.producto)+')':''}` : ''; }
 function descVentaAud(v){ const cli = v && state.clientes.find(c=>c.id===v.clienteId); return v ? `${folioV(v.folio)} — ${cli?cli.nombre:''}` : ''; }
+// Autor de la auditoría y de la papelera: siempre la persona que de verdad usa el CRM. Si el administrador está en
+// "Ver como", queda a su nombre con la aclaración de a quién estaba viendo (antes quedaba a nombre del asesor simulado).
+function autorAuditoria(){
+  const s = sesionUsuario;
+  const nombre = s ? (s.nombre || (s.rol==='admin' ? 'Administrador' : s.rol)) : 'Administrador';
+  const vc = (s && s.rol==='admin' && vistaComo) ? vistaComo : null;
+  return { autor: nombre, rol: s ? s.rol : 'admin', vistaComo: vc ? (vc.nombre || vc.rol) : '' };
+}
+// El historial de cambios ya no se recorta: todo queda guardado en la nube (colección crm_auditoria).
+// Al abrir el CRM solo se cargan los últimos meses (ver AUDITORIA_MESES_EN_PANTALLA); lo anterior se consulta
+// con "Ver historial completo".
+const AUDITORIA_MESES_EN_PANTALLA = 3;
+function fechaCorteAuditoria(){ const d = new Date(); d.setMonth(d.getMonth() - AUDITORIA_MESES_EN_PANTALLA); return d.toISOString(); }
 function registrarAuditoria(accion, entidad, entidadId, descripcion){
   if(!state.auditoria) state.auditoria = [];
-  const sesion = sesionEfectiva();
-  const autor = sesion ? (sesion.nombre || (sesion.rol==='admin'?'Administrador':sesion.rol)) : 'Administrador';
-  const rol = sesion ? sesion.rol : 'admin';
-  state.auditoria.unshift({ id: uid(), fecha: new Date().toISOString(), autor, rol, accion, entidad, entidadId, descripcion });
-  // ahora el historial vive en su propia colección (ya no ocupa el documento principal): se conservan las últimas 3000 acciones
-  if(state.auditoria.length>3000) state.auditoria.length = 3000;
+  const a = autorAuditoria();
+  const reg = { id: uid(), fecha: new Date().toISOString(), autor: a.autor, rol: a.rol, accion, entidad, entidadId, descripcion };
+  if(a.vistaComo) reg.vistaComo = a.vistaComo;
+  state.auditoria.unshift(reg);
+  // Sin nube (modo local) el historial vive solo en este equipo: ahí sí se limita para no llenar el almacenamiento del navegador
+  if(!fbDb && state.auditoria.length>3000) state.auditoria.length = 3000;
 }
 // La papelera vive dentro del documento principal de la nube (máx. 1 MB), así que nunca debe guardar
 // archivos incrustados: el campo antiguo "polizaPDFData" (PDF en base64) se quita al enviar a la papelera.
@@ -283,8 +299,8 @@ function depurarPapelera(){
 }
 function moverAPapelera(entidad, id, datos){
   if(!state.papelera) state.papelera = [];
-  const sesion = sesionEfectiva();
-  const autor = sesion ? (sesion.nombre || (sesion.rol==='admin'?'Administrador':sesion.rol)) : 'Administrador';
+  const a = autorAuditoria();
+  const autor = a.vistaComo ? `${a.autor} (viendo como ${a.vistaComo})` : a.autor;
   state.papelera.unshift({ id: uid(), entidad, entidadId: id, datos: limpiarDatosPapelera(datos), eliminadoPor: autor, eliminadoFecha: new Date().toISOString() });
   depurarPapelera();
 }
@@ -479,10 +495,11 @@ function similitudNombres(a, b){
 function normDocumento(doc){ return String(doc||'').replace(/[\s.\-]/g,'').toUpperCase(); }
 // Devuelve un mensaje de error si el documento no es válido para su tipo, o '' si está bien.
 function validarDocumento(tipo, doc){
-  if(!doc) return 'El N° de documento es obligatorio (DNI, RUC o Carné de Extranjería). Así se evita registrar al mismo cliente dos veces.';
+  if(!doc) return 'El N° de documento es obligatorio (DNI, RUC, Carné de Extranjería o pasaporte). Así se evita registrar al mismo cliente dos veces.';
   if(tipo==='DNI' && !/^\d{8}$/.test(doc)) return `El DNI debe tener 8 dígitos (escribiste ${doc.length}).`;
   if(tipo==='RUC' && !/^(10|15|16|17|20)\d{9}$/.test(doc)) return 'El RUC debe tener 11 dígitos y empezar con 10, 15, 16, 17 o 20.';
   if(tipo==='CE' && !/^[A-Z0-9]{8,12}$/.test(doc)) return 'El Carné de Extranjería debe tener entre 8 y 12 caracteres (letras o números).';
+  if(tipo==='PASAPORTE' && !/^[A-Z0-9]{5,15}$/.test(doc)) return 'El pasaporte debe tener entre 5 y 15 caracteres (letras o números).';
   return '';
 }
 function buscarClientesDuplicados(nombre, documento, excluirId){

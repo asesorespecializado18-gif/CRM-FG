@@ -17,7 +17,7 @@ Para la persona que mantenga el CRM (programador o encargado técnico). No conti
 
 ### Colecciones de Firestore
 
-`crm` (configuración y listas), `crm_clientes`, `crm_ventas`, `crm_asesores`, `crm_siniestros`, `crm_gestiones` (bitácora única), `crm_auditoria` (historial de cambios), `crm_cotizaciones`, `crm_historico`, `crm_papelera`, `crm_archivos`, `crm_cargas_claude`, `crm_respaldos_automaticos`.
+`crm` (configuración y listas), `crm_clientes`, `crm_ventas`, `crm_asesores`, `crm_siniestros`, `crm_gestiones` (bitácora única), `crm_auditoria` (historial de cambios: no se recorta; el CRM carga solo los últimos 3 meses y el resto se consulta con «Ver historial completo»), `crm_cotizaciones`, `crm_historico`, `crm_papelera`, `crm_archivos`, `crm_cargas_claude`, `crm_respaldos_automaticos`.
 Cada cliente, venta, asesor y siniestro es un documento aparte. Si agrega una colección nueva, **agréguela también a `COLECCIONES` en `scripts/respaldo-semanal.mjs`**, o no entrará en el respaldo.
 
 ### Campos importantes

@@ -75,6 +75,10 @@ function describirCambios(antes, despues){
   return txt.length>900 ? txt.slice(0,897)+'…' : txt;
 }
 function modalVenta(){
+  // Listas de vehículos: si faltan (datos muy antiguos o restaurados), se usan las de fábrica para que el formulario abra igual
+  if(!Array.isArray(state.marcasVehiculo) || !state.marcasVehiculo.length) state.marcasVehiculo = MARCAS_VEHICULO_DEFAULT.slice();
+  if(!state.modelosPorMarca || typeof state.modelosPorMarca!=='object') state.modelosPorMarca = {};
+  if(!Array.isArray(state.entidadesEndosatarias) || !state.entidadesEndosatarias.length) state.entidadesEndosatarias = ENTIDADES_ENDOSATARIAS_PERU.slice();
   const bitDeModal = bitacoraDeTab();
   const ventaOrigen = (!editing.id && editing.duplicarDesdeId) ? state.ventas.find(x=>x.id===editing.duplicarDesdeId) : null;
   const v = editing.id ? state.ventas.find(v=>v.id===editing.id) : ventaOrigen ? {

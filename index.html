@@ -579,11 +579,14 @@ function marcarAltaCliente(cli, origen){
   if(origen) cli.origenAlta = origen;
   return cli;
 }
+// Altas de clientes antiguos sacadas del historial completo de la nube (solo en memoria: no se guardan en ningún registro)
+let altasHistoricasClientes = {};
 // Alta de un cliente: la guardada, o la del historial de cambios para clientes antiguos (aprox = true)
 function altaCliente(c){
   if(!c) return null;
   if(c.fechaAlta) return { fecha: c.fechaAlta, por: c.registradoPor || '', aprox: false };
-  const a = (state.auditoria||[]).filter(x=> x && x.entidad==='cliente' && x.accion==='crear' && x.entidadId===c.id).pop();
+  const a = (state.auditoria||[]).filter(x=> x && x.entidad==='cliente' && x.accion==='crear' && x.entidadId===c.id).pop()
+    || altasHistoricasClientes[c.id]; // altas de más de 3 meses (se leen aparte del historial completo)
   return a ? { fecha: a.fecha, por: a.autor || '', aprox: true } : null;
 }
 function extraColsCliente(c){
@@ -652,14 +655,27 @@ function ordenarHistorial(){
 }
 function descSegAud(s){ const cli = s && s.clienteId && state.clientes.find(c=>c.id===s.clienteId); return s ? `${cli?cli.nombre:(s.clienteNombre||'prospecto')}${s.producto?' ('+prodLabel(s.producto)+')':''}` : ''; }
 function descVentaAud(v){ const cli = v && state.clientes.find(c=>c.id===v.clienteId); return v ? `${folioV(v.folio)} — ${cli?cli.nombre:''}` : ''; }
+// Autor de la auditoría y de la papelera: siempre la persona que de verdad usa el CRM. Si el administrador está en
+// "Ver como", queda a su nombre con la aclaración de a quién estaba viendo (antes quedaba a nombre del asesor simulado).
+function autorAuditoria(){
+  const s = sesionUsuario;
+  const nombre = s ? (s.nombre || (s.rol==='admin' ? 'Administrador' : s.rol)) : 'Administrador';
+  const vc = (s && s.rol==='admin' && vistaComo) ? vistaComo : null;
+  return { autor: nombre, rol: s ? s.rol : 'admin', vistaComo: vc ? (vc.nombre || vc.rol) : '' };
+}
+// El historial de cambios ya no se recorta: todo queda guardado en la nube (colección crm_auditoria).
+// Al abrir el CRM solo se cargan los últimos meses (ver AUDITORIA_MESES_EN_PANTALLA); lo anterior se consulta
+// con "Ver historial completo".
+const AUDITORIA_MESES_EN_PANTALLA = 3;
+function fechaCorteAuditoria(){ const d = new Date(); d.setMonth(d.getMonth() - AUDITORIA_MESES_EN_PANTALLA); return d.toISOString(); }
 function registrarAuditoria(accion, entidad, entidadId, descripcion){
   if(!state.auditoria) state.auditoria = [];
-  const sesion = sesionEfectiva();
-  const autor = sesion ? (sesion.nombre || (sesion.rol==='admin'?'Administrador':sesion.rol)) : 'Administrador';
-  const rol = sesion ? sesion.rol : 'admin';
-  state.auditoria.unshift({ id: uid(), fecha: new Date().toISOString(), autor, rol, accion, entidad, entidadId, descripcion });
-  // ahora el historial vive en su propia colección (ya no ocupa el documento principal): se conservan las últimas 3000 acciones
-  if(state.auditoria.length>3000) state.auditoria.length = 3000;
+  const a = autorAuditoria();
+  const reg = { id: uid(), fecha: new Date().toISOString(), autor: a.autor, rol: a.rol, accion, entidad, entidadId, descripcion };
+  if(a.vistaComo) reg.vistaComo = a.vistaComo;
+  state.auditoria.unshift(reg);
+  // Sin nube (modo local) el historial vive solo en este equipo: ahí sí se limita para no llenar el almacenamiento del navegador
+  if(!fbDb && state.auditoria.length>3000) state.auditoria.length = 3000;
 }
 // La papelera vive dentro del documento principal de la nube (máx. 1 MB), así que nunca debe guardar
 // archivos incrustados: el campo antiguo "polizaPDFData" (PDF en base64) se quita al enviar a la papelera.
@@ -678,8 +694,8 @@ function depurarPapelera(){
 }
 function moverAPapelera(entidad, id, datos){
   if(!state.papelera) state.papelera = [];
-  const sesion = sesionEfectiva();
-  const autor = sesion ? (sesion.nombre || (sesion.rol==='admin'?'Administrador':sesion.rol)) : 'Administrador';
+  const a = autorAuditoria();
+  const autor = a.vistaComo ? `${a.autor} (viendo como ${a.vistaComo})` : a.autor;
   state.papelera.unshift({ id: uid(), entidad, entidadId: id, datos: limpiarDatosPapelera(datos), eliminadoPor: autor, eliminadoFecha: new Date().toISOString() });
   depurarPapelera();
 }
@@ -874,10 +890,11 @@ function similitudNombres(a, b){
 function normDocumento(doc){ return String(doc||'').replace(/[\s.\-]/g,'').toUpperCase(); }
 // Devuelve un mensaje de error si el documento no es válido para su tipo, o '' si está bien.
 function validarDocumento(tipo, doc){
-  if(!doc) return 'El N° de documento es obligatorio (DNI, RUC o Carné de Extranjería). Así se evita registrar al mismo cliente dos veces.';
+  if(!doc) return 'El N° de documento es obligatorio (DNI, RUC, Carné de Extranjería o pasaporte). Así se evita registrar al mismo cliente dos veces.';
   if(tipo==='DNI' && !/^\d{8}$/.test(doc)) return `El DNI debe tener 8 dígitos (escribiste ${doc.length}).`;
   if(tipo==='RUC' && !/^(10|15|16|17|20)\d{9}$/.test(doc)) return 'El RUC debe tener 11 dígitos y empezar con 10, 15, 16, 17 o 20.';
   if(tipo==='CE' && !/^[A-Z0-9]{8,12}$/.test(doc)) return 'El Carné de Extranjería debe tener entre 8 y 12 caracteres (letras o números).';
+  if(tipo==='PASAPORTE' && !/^[A-Z0-9]{5,15}$/.test(doc)) return 'El pasaporte debe tener entre 5 y 15 caracteres (letras o números).';
   return '';
 }
 function buscarClientesDuplicados(nombre, documento, excluirId){
@@ -1122,6 +1139,28 @@ function coreState(){
   const { clientes, ventas, asesores, siniestros, auditoria, papelera, gestiones, cotizaciones, ...resto } = state;
   return resto;
 }
+// Historial de cambios reciente: lo de los últimos meses (el campo fecha es ISO, así que se puede filtrar por texto)
+function consultaAuditoriaReciente(){ return FB_AUDITORIA_COL().where('fecha', '>=', fechaCorteAuditoria()); }
+// Fecha de alta "según el historial" de clientes antiguos (registrados hace más de 3 meses): se lee en segundo plano
+// solo de los registros de creación de clientes, y se guarda en memoria (no modifica ninguna ficha).
+async function cargarAltasHistoricasClientes(){
+  if(!fbDb) return;
+  try{
+    const snap = await FB_AUDITORIA_COL().where('entidad', '==', 'cliente').where('accion', '==', 'crear').get();
+    const mapa = {};
+    snap.docs.forEach(d=>{ const a = d.data(); if(a && a.entidadId && (!mapa[a.entidadId] || String(a.fecha) < String(mapa[a.entidadId].fecha))) mapa[a.entidadId] = { fecha: a.fecha, autor: a.autor || '' }; });
+    altasHistoricasClientes = mapa;
+  }catch(e){ console.warn('No se pudieron leer las altas antiguas de clientes', e); }
+}
+// Historial completo (para "Ver historial completo"): se consulta en la nube entre dos fechas (AAAA-MM-DD, ambas opcionales)
+async function consultarHistorialCompleto(desde, hasta){
+  if(!fbDb) return (state.auditoria||[]).filter(a=> (!desde || String(a.fecha) >= desde) && (!hasta || String(a.fecha) <= hasta + 'T99'));
+  let q = FB_AUDITORIA_COL();
+  if(desde) q = q.where('fecha', '>=', desde);
+  if(hasta) q = q.where('fecha', '<=', hasta + 'T99');
+  const snap = await q.get();
+  return snap.docs.map(d=>d.data()).sort((a,b)=> String(b.fecha||'').localeCompare(String(a.fecha||'')));
+}
 async function load(opts){
   try{
     let cargadoDeNube = false;
@@ -1143,8 +1182,9 @@ async function load(opts){
           // Historial y papelera: antes vivían dentro del documento principal; ahora tienen colección propia
           let migrarHistorial = false;
           try{
-            const [audSnap, papSnap] = await Promise.all([FB_AUDITORIA_COL().get(), FB_PAPELERA_COL().get()]);
-            if(audSnap.empty && papSnap.empty && ((core.auditoria||[]).length || (core.papelera||[]).length)){
+            // Del historial de cambios solo se cargan los últimos meses (todo lo anterior sigue en la nube y se ve con "Ver historial completo")
+            const [audSnap, papSnap, audAlguno] = await Promise.all([consultaAuditoriaReciente().get(), FB_PAPELERA_COL().get(), FB_AUDITORIA_COL().limit(1).get()]);
+            if(audAlguno.empty && papSnap.empty && ((core.auditoria||[]).length || (core.papelera||[]).length)){
               migrarHistorial = true; // primera vez: se toman del documento principal y se suben a sus colecciones
             } else {
               state.auditoria = audSnap.docs.map(d=>d.data());
@@ -1169,6 +1209,7 @@ async function load(opts){
           state.folioVenta = Math.max(Number(state.folioVenta)||0, ...state.ventas.map(v=>Number(v.folio)||0));
           state.folioSiniestro = Math.max(Number(state.folioSiniestro)||0, ...state.siniestros.map(x=>Number(x.folio)||0));
           snapshotGuardado();
+          cargarAltasHistoricasClientes();
           if(migrarHistorial){ ultimoGuardado.auditoria = {}; ultimoGuardado.papelera = {}; setTimeout(()=>save(), 1500); }
           coreGuardado = JSON.stringify(coreState());
           cargadoDeNube = true;
@@ -1418,7 +1459,7 @@ function iniciarSincronizacion(){
     FB_VENTAS_COL().onSnapshot({ includeMetadataChanges:false }, s=>aplicarCambiosColeccion('ventas', s), err),
     FB_ASESORES_COL().onSnapshot({ includeMetadataChanges:false }, s=>aplicarCambiosColeccion('asesores', s), err),
     FB_SINIESTROS_COL().onSnapshot({ includeMetadataChanges:false }, s=>aplicarCambiosColeccion('siniestros', s), err),
-    FB_AUDITORIA_COL().onSnapshot({ includeMetadataChanges:false }, s=>aplicarCambiosColeccion('auditoria', s), err),
+    consultaAuditoriaReciente().onSnapshot({ includeMetadataChanges:false }, s=>aplicarCambiosColeccion('auditoria', s), err),
     FB_PAPELERA_COL().onSnapshot({ includeMetadataChanges:false }, s=>aplicarCambiosColeccion('papelera', s), err),
     FB_GESTIONES_COL().onSnapshot({ includeMetadataChanges:false }, s=>aplicarCambiosColeccion('gestiones', s), err),
     FB_COTIZACIONES_COL().onSnapshot({ includeMetadataChanges:false }, s=>aplicarCambiosColeccion('cotizaciones', s), err),
@@ -2258,40 +2299,66 @@ function restaurarDePapelera(item){
 function abrirHistorialAuditoria(){
   const ETIQUETAS_ACCION = { crear:'🟢 Creó', editar:'✏️ Editó', eliminar:'🗑 Eliminó', restaurar:'↩ Restauró', importar:'📥 Importó', exportar:'⬇ Descargó' };
   const host = document.createElement('div'); host.id = 'auditoriaHost';
+  // completo = null: se ven los últimos meses ya cargados. completo = { desde, hasta, entradas, cargando, error }: historial completo de la nube
+  let completo = null;
+  const filtros = { autor:'todos', accion:'todos', texto:'' };
+  const normTxt = t => String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
   const pintar = () => {
-    const filtroAutor = document.getElementById('fAudAutor') ? document.getElementById('fAudAutor').value : 'todos';
-    const filtroAccion = document.getElementById('fAudAccion') ? document.getElementById('fAudAccion').value : 'todos';
-    const autores = Array.from(new Set((state.auditoria||[]).map(a=>a.autor))).sort();
-    let entradas = (state.auditoria||[]).slice();
-    if(filtroAutor!=='todos') entradas = entradas.filter(a=>a.autor===filtroAutor);
-    if(filtroAccion!=='todos') entradas = entradas.filter(a=>a.accion===filtroAccion);
+    const base = completo ? (completo.entradas||[]) : (state.auditoria||[]);
+    const autores = Array.from(new Set(base.map(a=>a.autor).filter(Boolean))).sort();
+    let entradas = base.slice();
+    if(filtros.autor!=='todos') entradas = entradas.filter(a=>a.autor===filtros.autor);
+    if(filtros.accion!=='todos') entradas = entradas.filter(a=>a.accion===filtros.accion);
+    if(filtros.texto.trim()){ const t = normTxt(filtros.texto.trim()); entradas = entradas.filter(a=> normTxt(a.descripcion).includes(t) || normTxt(a.autor).includes(t)); }
+    const LIMITE = completo ? 1000 : 300;
+    const opt = (v, l) => `<option value="${v}" ${filtros.accion===v?'selected':''}>${l}</option>`;
     host.innerHTML = `
-      <div class="modal-backdrop"><div class="modal">
-        <h2>📋 Historial de auditoría</h2>
-        <p class="modal-hint">Quién creó, editó o eliminó cada registro, y cuándo. Se conservan los últimos 3000 movimientos.</p>
+      <div class="modal-backdrop"><div class="modal" style="max-width:900px;">
+        <h2>📋 Historial de auditoría${completo ? ' — completo' : ''}</h2>
+        <p class="modal-hint">${completo
+          ? 'Todos los cambios guardados en la nube. Elige un rango de fechas (o déjalo vacío para traer todo) y presiona «Buscar».'
+          : `Quién creó, editó o eliminó cada registro, y cuándo. Aquí se ven los últimos ${AUDITORIA_MESES_EN_PANTALLA} meses; nada se borra: lo anterior está en «Ver historial completo».`}</p>
+        ${completo ? `<div class="field-row" style="margin-bottom:6px;align-items:flex-end;">
+          <div class="field"><label>Desde</label><input type="date" id="fAudDesde" value="${escHTML(completo.desde||'')}"></div>
+          <div class="field"><label>Hasta</label><input type="date" id="fAudHasta" value="${escHTML(completo.hasta||'')}"></div>
+          <div class="field" style="flex:0;"><button class="btn btn-primary" id="audBuscar" ${completo.cargando?'disabled':''}>${completo.cargando ? 'Buscando…' : 'Buscar'}</button></div>
+        </div>` : ''}
         <div class="field-row" style="margin-bottom:10px;">
-          <div class="field"><label>Autor</label><select id="fAudAutor"><option value="todos">Todos</option>${autores.map(a=>`<option value="${a}" ${filtroAutor===a?'selected':''}>${a}</option>`).join('')}</select></div>
+          <div class="field"><label>Usuario</label><select id="fAudAutor"><option value="todos">Todos</option>${autores.map(a=>`<option value="${escHTML(a)}" ${filtros.autor===a?'selected':''}>${escHTML(a)}</option>`).join('')}</select></div>
           <div class="field"><label>Acción</label><select id="fAudAccion">
-            <option value="todos" ${filtroAccion==='todos'?'selected':''}>Todas</option>
-            <option value="crear" ${filtroAccion==='crear'?'selected':''}>Creaciones</option>
-            <option value="editar" ${filtroAccion==='editar'?'selected':''}>Ediciones</option>
-            <option value="eliminar" ${filtroAccion==='eliminar'?'selected':''}>Eliminaciones</option>
-            <option value="restaurar" ${filtroAccion==='restaurar'?'selected':''}>Restauraciones</option>
-            <option value="importar" ${filtroAccion==='importar'?'selected':''}>Cargas e importaciones</option>
-            <option value="exportar" ${filtroAccion==='exportar'?'selected':''}>Descargas</option>
+            ${opt('todos','Todas')}${opt('crear','Creaciones')}${opt('editar','Ediciones')}${opt('eliminar','Eliminaciones')}${opt('restaurar','Restauraciones')}${opt('importar','Cargas e importaciones')}${opt('exportar','Descargas')}
           </select></div>
+          <div class="field" style="flex:1.4;"><label>Cliente, póliza o texto</label><input type="text" id="fAudTexto" value="${escHTML(filtros.texto)}" placeholder="Ej.: Pérez, V-0123, SN-0004…"></div>
         </div>
-        <div class="card" style="padding:0;max-height:380px;overflow-y:auto;">
-          <table><thead><tr><th>Fecha</th><th>Autor</th><th>Acción</th><th>Descripción</th></tr></thead><tbody>
-            ${entradas.length===0 ? `<tr class="empty-row"><td colspan="4">No hay movimientos que coincidan con el filtro.</td></tr>` : entradas.slice(0,300).map(a=>`<tr><td style="white-space:nowrap;">${new Date(a.fecha).toLocaleString('es-PE',{dateStyle:'short',timeStyle:'short'})}</td><td>${a.autor}</td><td>${ETIQUETAS_ACCION[a.accion]||a.accion}</td><td>${escHTML(a.descripcion||'')}</td></tr>`).join('')}
+        ${completo && completo.error ? `<div class="login-error" style="margin-bottom:8px;">No se pudo leer el historial completo: ${escHTML(completo.error)}</div>` : ''}
+        <div class="card" style="padding:0;max-height:420px;overflow-y:auto;">
+          <table><thead><tr><th>Fecha</th><th>Usuario</th><th>Acción</th><th>Descripción</th></tr></thead><tbody>
+            ${completo && completo.cargando ? `<tr class="empty-row"><td colspan="4">Buscando en la nube…</td></tr>`
+              : completo && !completo.entradas ? `<tr class="empty-row"><td colspan="4">Elige las fechas y presiona «Buscar».</td></tr>`
+              : entradas.length===0 ? `<tr class="empty-row"><td colspan="4">No hay movimientos que coincidan con el filtro.</td></tr>`
+              : entradas.slice(0,LIMITE).map(a=>`<tr><td style="white-space:nowrap;">${new Date(a.fecha).toLocaleString('es-PE',{dateStyle:'short',timeStyle:'short'})}</td><td>${escHTML(a.autor||'')}${a.vistaComo ? `<div class="hint" style="font-size:11px;">viendo como ${escHTML(a.vistaComo)}</div>` : ''}</td><td>${ETIQUETAS_ACCION[a.accion]||escHTML(a.accion||'')}</td><td>${escHTML(a.descripcion||'')}</td></tr>`).join('')}
           </tbody></table>
-          ${entradas.length>300 ? `<div class="hint" style="padding:10px;">Mostrando los 300 más recientes de ${entradas.length}.</div>` : ''}
+          ${entradas.length>LIMITE ? `<div class="hint" style="padding:10px;">Mostrando los ${LIMITE} más recientes de ${entradas.length}. Usa los filtros para acotar.</div>` : ''}
         </div>
-        <div class="modal-actions"><button class="btn" id="auditoriaCerrar">Cerrar</button></div>
+        <div class="modal-actions">
+          ${completo ? `<button class="btn btn-ghost" id="audRecientes">← Volver a los últimos ${AUDITORIA_MESES_EN_PANTALLA} meses</button>` : `<button class="btn btn-ghost" id="audCompleto">🔎 Ver historial completo</button>`}
+          <button class="btn" id="auditoriaCerrar">Cerrar</button>
+        </div>
       </div></div>`;
     document.getElementById('auditoriaCerrar').onclick = () => host.remove();
-    document.getElementById('fAudAutor').onchange = pintar;
-    document.getElementById('fAudAccion').onchange = pintar;
+    document.getElementById('fAudAutor').onchange = e => { filtros.autor = e.target.value; pintar(); };
+    document.getElementById('fAudAccion').onchange = e => { filtros.accion = e.target.value; pintar(); };
+    const ft = document.getElementById('fAudTexto');
+    ft.oninput = () => { filtros.texto = ft.value; clearTimeout(pintar._t); pintar._t = setTimeout(()=>{ pintar(); const f2 = document.getElementById('fAudTexto'); if(f2){ f2.focus(); f2.setSelectionRange(f2.value.length, f2.value.length); } }, 300); };
+    const bc = document.getElementById('audCompleto'); if(bc) bc.onclick = () => { completo = { desde:'', hasta:'', entradas:null }; filtros.autor = 'todos'; pintar(); };
+    const br = document.getElementById('audRecientes'); if(br) br.onclick = () => { completo = null; filtros.autor = 'todos'; pintar(); };
+    const bb = document.getElementById('audBuscar'); if(bb) bb.onclick = async () => {
+      completo.desde = document.getElementById('fAudDesde').value; completo.hasta = document.getElementById('fAudHasta').value;
+      completo.cargando = true; completo.error = ''; pintar();
+      try{ completo.entradas = await consultarHistorialCompleto(completo.desde, completo.hasta); }
+      catch(e){ completo.error = (e && (e.code||e.message)) || String(e); completo.entradas = []; }
+      completo.cargando = false; if(document.body.contains(host)) pintar();
+    };
   };
   document.getElementById('crm-app').appendChild(host);
   pintar();
@@ -3083,7 +3150,7 @@ function abrirEnvioMasivoCobranza(lista){
           <p class="modal-hint">Se enviaron recordatorios a ${enviados} de ${lista.length} cliente(s).</p>
           <div class="modal-actions"><button class="btn btn-primary" id="envioMasivoCerrar">Cerrar</button></div>
         </div></div>`;
-      document.getElementById('envioMasivoCerrar').onclick = () => host.remove();
+      document.getElementById('envioMasivoCerrar').onclick = () => { host.remove(); render(); };
       return;
     }
     const item = lista[idx];
@@ -3105,6 +3172,9 @@ function abrirEnvioMasivoCobranza(lista){
     document.getElementById('envioMasivoCerrarAhora').onclick = () => host.remove();
     document.getElementById('envioMasivoEnviar').onclick = () => {
       window.open(linkWhatsApp(item.telefono, mensajeCobranza(item.venta, item.cliente)), '_blank');
+      // igual que el envío individual: cada recordatorio queda anotado en la bitácora (Cobranzas)
+      registrarGestionRapida({ ventaId: item.venta.id, area:'Cobranzas', accion:'WhatsApp de cobranza enviado (envío masivo)', resultado:'Recordatorio de cuota pendiente' });
+      save();
       enviados++; idx++; pintar();
     };
   };
@@ -5684,8 +5754,12 @@ function wirePipeline(){
     const nota = prompt(`Moviendo a "${c.nombre}" de "${(ESTADOS_CONTACTO.find(e=>e.id===estadoAnterior)||{}).label}" a "${(ESTADOS_CONTACTO.find(e=>e.id===estadoNuevo)||{}).label}".\n\n¿Alguna nota rápida? (opcional, deja vacío para omitir)`);
     c.estadoContacto = estadoNuevo;
     c.fechaCambioEstado = todayISO();
+    // El cambio de etapa siempre queda en la bitácora, con o sin nota
+    const lblEtapa = id => (ESTADOS_CONTACTO.find(e=>e.id===id)||{}).label || id;
     if(nota && nota.trim()){
-      registrarGestionRapida({ clienteId: c.id, area:'Comercial', accion: `Contacto con el cliente (pasa a "${(ESTADOS_CONTACTO.find(e=>e.id===estadoNuevo)||{}).label||estadoNuevo}")`, resultado: nota.trim() });
+      registrarGestionRapida({ clienteId: c.id, area:'Comercial', accion: `Contacto con el cliente (pasa a "${lblEtapa(estadoNuevo)}")`, resultado: nota.trim() });
+    } else {
+      registrarGestionRapida({ clienteId: c.id, area:'Comercial', accion: `Cambio de etapa: ${lblEtapa(estadoAnterior)} → ${lblEtapa(estadoNuevo)}`, resultado: '' });
     }
     save();
     if(estadoNuevo==='cliente' && confirm(`"${c.nombre}" pasó a la etapa "Cliente". ¿Quieres registrar su venta ahora?`)){
@@ -6367,7 +6441,7 @@ function b360Datos(){
       `Comisión recibida: ${p.moneda||v.moneda} ${(Number(p.monto)||0).toFixed(2)}${p.reporte ? ` (${p.reporte})` : ''}`, p.nota, 'Pago de comisión', b360Redactar(p.nota)));
     (v.renovLog||[]).forEach(l=> reg(l.fecha, b360Persona(l.por), c, 'Renovaciones', `Seguimiento de renovación: ${(ESTADOS_RENOV.find(e=>e.id===l.estado)||{}).label||l.estado}`,
       b360Redactar(l.nota) || 'Estado de renovación actualizado', l.nota, 'Renovación'));
-    (v.cronogramaCuotas||[]).filter(q=>q.pagada && q.fechaPago).forEach(q=> reg(q.fechaPago, c.responsable, c, 'Cobranzas', 'Registro de pago de cuota',
+    (v.cronogramaCuotas||[]).filter(q=>q.pagada && q.fechaPago).forEach(q=> reg(q.fechaPago, q.pagadaPor ? b360Persona(q.pagadaPor) : c.responsable, c, 'Cobranzas', 'Registro de pago de cuota',
       `Cuota del ${fmtDate(q.fecha)} pagada (${v.moneda} ${(Number(q.monto)||0).toFixed(2)})`, '', 'Cuota'));
     if(!ventaActiva(v)) reg(v.fechaAnulacion || v.fechaVenta, c.responsable, c, c.area, 'Anulación de póliza',
       `Póliza anulada. Motivo: ${b360Redactar([v.motivoAnulacion, v.otroMotivoAnulacion].filter(Boolean).join(' – ')) || 'no indicado'}`, v.motivoAnulacion, 'Anulación');
@@ -6452,8 +6526,10 @@ function b360Datos(){
   // Duplicados: misma acción sobre el mismo caso, del mismo usuario, en menos de 15 minutos
   const dups = [];
   const grupos = new Map();
-  AUD.filter(r=> r.fecha.length>10).forEach(r=>{ const k = [r.caso, r.accion, r.usuario].join('|'); if(!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(r); });
-  grupos.forEach(l=> l.forEach((r,i)=>{ if(i && (new Date(r.fecha) - new Date(l[i-1].fecha)) < 15*60000){ r.duplicado = true; dups.push({ tipo:'Gestión repetida (auditoría)', casos: r.caso, cliente: casos.get(r.caso).cliente, detalle:`${r.accion} por ${r.usuario}: ${b360Fmt(l[i-1].fecha)} y ${r.fecha.slice(11,16)}`, recomendacion:'Se cuenta una sola vez; queda en la auditoría' }); } }));
+  // Se compara también QUÉ cambió (la descripción): dos cambios distintos al mismo caso no son repetidos. Se ordena por fecha
+  // (el historial viene del más nuevo al más antiguo) para medir bien los 15 minutos.
+  AUD.filter(r=> r.fecha.length>10).forEach(r=>{ const k = [r.caso, r.accion, r.usuario, r.original].join('|'); if(!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(r); });
+  grupos.forEach(l=> l.sort((a,b)=> a.fecha.localeCompare(b.fecha)).forEach((r,i)=>{ if(i && (new Date(r.fecha) - new Date(l[i-1].fecha)) < 15*60000){ r.duplicado = true; dups.push({ tipo:'Gestión repetida (auditoría)', casos: r.caso, cliente: casos.get(r.caso).cliente, detalle:`${r.accion} por ${r.usuario}: ${b360Fmt(l[i-1].fecha)} y ${r.fecha.slice(11,16)}`, recomendacion:'Se cuenta una sola vez; queda en la auditoría' }); } }));
   // Bitácora: la misma gestión (mismo caso, acción, resultado y usuario) anotada dos veces en menos de 15 minutos, p. ej. por doble clic
   const gruposBit = new Map();
   R.filter(r=> r.fuente==='Gestión registrada' && r.fecha.length>10).forEach(r=>{ const k = [r.caso, r.accion, r.resultado, r.usuario].join('|'); if(!gruposBit.has(k)) gruposBit.set(k, []); gruposBit.get(k).push(r); });
@@ -8614,6 +8690,14 @@ function aplicarPlanCicloExcel(plan){
     else actualizados++;
     const detalle = fila.cambios.map(ch=> `${ch.col.h}: «${ch.antes||'—'}» → «${ch.despues}»`).join('; ');
     registrarAuditoria(fila.nuevo?'crear':'editar', ent.entidad, rec.id, `${fila.nuevo?'Nuevo desde Excel':'Editado desde Excel'}: ${ent.etiqueta(rec)}${detalle?' — '+detalle:''}`.slice(0,900));
+    // Siniestros: un cambio de estado, notas, pendientes o próximo paso hecho en Excel también queda en la bitácora (igual que en el formulario)
+    if(ent.entidad==='siniestro' && !fila.nuevo && ctx.gestion){
+      const folioSin = 'SN-' + String(rec.folio||0).padStart(4,'0');
+      registrarGestionRapida({ clienteId: rec.clienteId || '', ventaId: rec.ventaId || '', siniestroId: rec.id, area:'Siniestros',
+        accion: `Gestión de siniestro ${folioSin} – ${estadoSin(rec).label} (desde Excel)`, resultado: detalle.slice(0,600),
+        pendientes: rec.documentosPendientes || '', proximaGestion: rec.proximoPaso || '', fechaSeguimiento: siniestroAbierto(rec) ? (rec.fechaCompromiso || '') : '',
+        observaciones: rec.comentarioGestion || '', estado: 'resuelto' });
+    }
   });
   return { nuevos, actualizados, campos };
 }
@@ -9510,7 +9594,7 @@ function openModal(){
   if(editing.type==='venta'){
     host.innerHTML = modalVenta();
     const origen = editing.id ? state.ventas.find(x=>x.id===editing.id) : editing.duplicarDesdeId ? state.ventas.find(x=>x.id===editing.duplicarDesdeId) : editing.prefill;
-    conservarOpcionesGuardadas(origen, { mAseguradora:'aseguradora', mCanal:'canalVenta', mVehMarca:'vehMarca', mVehModelo:'vehModelo', mVehUso:'vehUso', mSoatAseguradora:'soatAseguradora', mVehEntidadEndosataria:'vehEntidadEndosataria' });
+    conservarOpcionesGuardadas(origen, { mProducto:'tipoProducto', mAseguradora:'aseguradora', mCanal:'canalVenta', mVehMarca:'vehMarca', mVehModelo:'vehModelo', mVehUso:'vehUso', mSoatAseguradora:'soatAseguradora', mVehEntidadEndosataria:'vehEntidadEndosataria' });
   }
   else if(editing.type==='asesor') host.innerHTML = modalAsesor();
   else if(editing.type==='ejecutiva') host.innerHTML = modalEjecutiva();
@@ -9644,7 +9728,9 @@ function wireModalSiniestro(){
     const gestionCambio = ['estado','notas','documentosPendientes','proximoPaso','comentarioGestion','montoPagado','deducible','montoReclamado','fechaInspeccion','fechaAprobacion','fechaPago','motivoRechazo'].some(k=> String(data[k]??'') !== String((k==='estado' && original.estado==='liquidado' ? 'pagado' : original[k])??''))
       || (data.docsRecibidos||[]).slice().sort().join('|') !== (original.docsRecibidos||[]).slice().sort().join('|');
     if(editing.id && gestionCambio && data.ultimoMovimiento===(original.ultimoMovimiento||'')) data.ultimoMovimiento = todayISO();
-    if(!data.ultimoMovimiento) data.ultimoMovimiento = todayISO();
+    // Un siniestro antiguo sin esa fecha no se marca con la de hoy solo por abrirlo y guardarlo (se sigue usando la fecha de aviso)
+    if(!data.ultimoMovimiento && (!editing.id || gestionCambio)) data.ultimoMovimiento = todayISO();
+    if(!data.ultimoMovimiento && editing.id && original.ultimoMovimiento===undefined) delete data.ultimoMovimiento;
     // al cerrar el caso (pagado, atendido, rechazado o cerrado) sin fecha de pago o cierre, se toma la de hoy
     if(SIN_ESTADOS_CERRADOS.includes(data.estado) && !data.fechaPago) data.fechaPago = todayISO();
     // Bitácora única: cada cambio de observación o de estado queda como una gestión; la anterior no se pierde
@@ -10056,6 +10142,10 @@ function describirCambios(antes, despues){
   return txt.length>900 ? txt.slice(0,897)+'…' : txt;
 }
 function modalVenta(){
+  // Listas de vehículos: si faltan (datos muy antiguos o restaurados), se usan las de fábrica para que el formulario abra igual
+  if(!Array.isArray(state.marcasVehiculo) || !state.marcasVehiculo.length) state.marcasVehiculo = MARCAS_VEHICULO_DEFAULT.slice();
+  if(!state.modelosPorMarca || typeof state.modelosPorMarca!=='object') state.modelosPorMarca = {};
+  if(!Array.isArray(state.entidadesEndosatarias) || !state.entidadesEndosatarias.length) state.entidadesEndosatarias = ENTIDADES_ENDOSATARIAS_PERU.slice();
   const bitDeModal = bitacoraDeTab();
   const ventaOrigen = (!editing.id && editing.duplicarDesdeId) ? state.ventas.find(x=>x.id===editing.duplicarDesdeId) : null;
   const v = editing.id ? state.ventas.find(v=>v.id===editing.id) : ventaOrigen ? {
@@ -10458,6 +10548,8 @@ function modalCliente(){
         <option value="DNI" ${(c.tipoDocumento||'DNI')==='DNI'?'selected':''}>DNI</option>
         <option value="RUC" ${c.tipoDocumento==='RUC'?'selected':''}>RUC</option>
         <option value="CE" ${c.tipoDocumento==='CE'?'selected':''}>Carnet de Extranjería</option>
+        <option value="PASAPORTE" ${c.tipoDocumento==='PASAPORTE'?'selected':''}>Pasaporte</option>
+        ${c.tipoDocumento && !['DNI','RUC','CE','PASAPORTE'].includes(c.tipoDocumento) ? `<option value="${escHTML(c.tipoDocumento)}" selected>${escHTML(c.tipoDocumento)} (dato guardado)</option>` : ''}
       </select></div>
       <div class="field" style="flex:1;"><label>N° de documento *</label><input type="text" id="mDocumento" style="width:100%;" value="${escHTML(c.documento||'')}" placeholder="Obligatorio"></div>
     </div>
@@ -10562,9 +10654,11 @@ function wireFichaCliente(){
   });
   const sDep = document.getElementById('mDepartamento'), sProv = document.getElementById('mProvincia'), sDist = document.getElementById('mDistrito');
   const llenar = (sel, lista, valor) => {
-    sel.innerHTML = `<option value="">${lista.length ? 'Seleccionar…' : '—'}</option>` + lista.map(x=>`<option value="${escHTML(x)}">${escHTML(x)}</option>`).join('');
-    sel.value = lista.includes(valor) ? valor : '';
-    sel.disabled = !lista.length;
+    // un valor guardado que no está en la lista (p. ej. cargado de otro sistema) se conserva como opción: no se borra al guardar
+    const extra = (valor && !lista.includes(valor)) ? `<option value="${escHTML(valor)}">${escHTML(valor)} (dato guardado)</option>` : '';
+    sel.innerHTML = `<option value="">${lista.length ? 'Seleccionar…' : '—'}</option>` + lista.map(x=>`<option value="${escHTML(x)}">${escHTML(x)}</option>`).join('') + extra;
+    sel.value = valor || '';
+    sel.disabled = !lista.length && !extra;
   };
   const pintarProvincias = (valor) => { const p = UBIGEO_PERU[sDep.value] || {}; llenar(sProv, Object.keys(p), valor); };
   const pintarDistritos = (valor) => { const p = UBIGEO_PERU[sDep.value] || {}; const d = p[sProv.value]; llenar(sDist, d ? d.split('|') : [], valor); };
@@ -11223,7 +11317,13 @@ function wireModal(){
         </tr>`).join('')}
       </tbody></table>`;
       cont.querySelectorAll('.crono-pagada').forEach(chk=>{
-        chk.onchange = () => { cronogramaActual[parseInt(chk.getAttribute('data-idx'))].pagada = chk.checked; actualizarProximaCuota(); };
+        chk.onchange = () => {
+          const q = cronogramaActual[parseInt(chk.getAttribute('data-idx'))];
+          q.pagada = chk.checked;
+          // fecha y quién marcó el pago: así aparece en la Bitácora 360 (Cobranzas). Si se desmarca, se quitan.
+          if(chk.checked){ q.fechaPago = todayISO(); q.pagadaPor = nombreSesionActual(); } else { delete q.fechaPago; delete q.pagadaPor; }
+          actualizarProximaCuota();
+        };
       });
       cont.querySelectorAll('.crono-fecha').forEach(inp=>{
         inp.onchange = () => { if(!inp.value) return; cronogramaActual[parseInt(inp.dataset.idx)].fecha = inp.value; cronogramaAutomatico = false; actualizarProximaCuota(); };
@@ -11254,7 +11354,8 @@ function wireModal(){
         const ultimoDia = new Date(Date.UTC(yy, mm-1+i+1, 0)).getUTCDate();
         const d = new Date(Date.UTC(yy, mm-1+i, Math.min(dd, ultimoDia)));
         const prev = cronogramaActual[i];
-        nuevas.push({ fecha: d.toISOString().slice(0,10), monto: montoCuota, pagada: prev ? !!prev.pagada : false });
+        nuevas.push(Object.assign({ fecha: d.toISOString().slice(0,10), monto: montoCuota, pagada: prev ? !!prev.pagada : false },
+          (prev && prev.pagada && prev.fechaPago) ? { fechaPago: prev.fechaPago } : {}, (prev && prev.pagada && prev.pagadaPor) ? { pagadaPor: prev.pagadaPor } : {}));
       }
       // la última cuota absorbe los céntimos del redondeo
       if(total>0 && n>1) nuevas[n-1].monto = Math.round((total - montoCuota*(n-1))*100)/100;
@@ -11393,7 +11494,7 @@ function wireModal(){
         if(d && aviso){
           const fecha = new Date(d.ts);
           const cuando = fecha.toLocaleDateString('es-PE', {day:'2-digit', month:'short'}) + ' ' + fecha.toLocaleTimeString('es-PE', {hour:'2-digit', minute:'2-digit'});
-          aviso.innerHTML = `📝 Tienes una venta sin terminar del ${escHTML(cuando)}${d.clienteNombre ? ` (cliente: <b>${escHTML(d.clienteNombre)}</b>)` : ''}. <button type="button" class="btn btn-primary btn-sm" id="mBorradorRecuperar" style="margin-left:6px;">Recuperar</button> <button type="button" class="btn btn-sm" id="mBorradorDescartar">Descartar</button>`;
+          aviso.innerHTML = `📝 Tienes una venta sin terminar del ${escHTML(cuando.replace(/\.$/,''))}${d.clienteNombre ? ` (cliente: <b>${escHTML(d.clienteNombre)}</b>)` : ''}. <button type="button" class="btn btn-primary btn-sm" id="mBorradorRecuperar" style="margin-left:6px;">Recuperar</button> <button type="button" class="btn btn-sm" id="mBorradorDescartar">Descartar</button>`;
           aviso.style.display = '';
           editing.borradorPendiente = true; // mientras no elija, no se pisa ese borrador
           document.getElementById('mBorradorRecuperar').onclick = () => { editing = { ...(d.editing||{}), type:'venta', id:null, borrador: d }; render(); };
@@ -11430,7 +11531,16 @@ function wireModal(){
             const aseguradoraSel = document.getElementById('mAseguradora').value || '';
             const tasa = (state.tasasComision||{})[claveTasa(aseguradoraSel, tipoProductoSel)];
             const fechaVentaSel = (document.getElementById('mFecha') && document.getElementById('mFecha').value) || todayISO();
-            if(tasa){ porcentajeComisionAseguradora = pctVigente(tasa, fechaVentaSel); }
+            // Al editar una venta ya registrada, la ejecutiva conserva el % que tenía mientras no cambie la aseguradora,
+            // el producto ni la fecha de emisión (antes se reemplazaba por la tarifa o quedaba en 0 "pendiente de tasa").
+            const ventaAntes = editing.id ? state.ventas.find(x=>x.id===editing.id) : null;
+            const mismaBase = ventaAntes && (ventaAntes.aseguradora||'')===aseguradoraSel && ventaAntes.tipoProducto===tipoProductoSel && (ventaAntes.fechaVenta||'')===(document.getElementById('mFecha')||{}).value;
+            if(mismaBase && (Number(ventaAntes.porcentajeComisionAseguradora)>0 || ventaAntes.estadoTasa==='pendiente')){
+              porcentajeComisionAseguradora = Number(ventaAntes.porcentajeComisionAseguradora)||0;
+              tasaPendiente = ventaAntes.estadoTasa==='pendiente' && !(porcentajeComisionAseguradora>0);
+              if(tasaPendiente && tasa){ porcentajeComisionAseguradora = pctVigente(tasa, fechaVentaSel); tasaPendiente = false; }
+            }
+            else if(tasa){ porcentajeComisionAseguradora = pctVigente(tasa, fechaVentaSel); }
             else { porcentajeComisionAseguradora = 0; tasaPendiente = true; }
           } else {
             porcentajeComisionAseguradora = parseFloat(document.getElementById('mPctAseguradora').value)||0;
@@ -11574,6 +11684,12 @@ function wireModal(){
         if(data.estadoComision==='pendiente') data.fechaPagoComision = '';
         cambiosVenta = describirCambios(antesVenta, data);
         Object.assign(existing, data);
+        // Recuperación de cartera: el cambio de etapa (sin contactar → en negociación → recuperada…) queda en la bitácora
+        const etapaAntes = antesVenta.etapaRecuperacion || 'sin_contactar', etapaAhora = existing.etapaRecuperacion || 'sin_contactar';
+        if(existing.estadoVenta==='anulada' && antesVenta.estadoVenta==='anulada' && etapaAntes!==etapaAhora){
+          const lbl = k => (ETAPAS_RECUPERACION[k]||{}).label || k;
+          registrarGestionRapida({ ventaId: existing.id, area:'Recuperación', accion:`Etapa de recuperación: ${lbl(etapaAntes)} → ${lbl(etapaAhora)}`, resultado:'Cambio de etapa registrado en la póliza anulada' });
+        }
       } else {
         data.id = uid(); data.folio = ++state.folioVenta;
         data.fechaPagoComision = data.estadoComision==='pagada' ? todayISO() : '';
@@ -11691,10 +11807,16 @@ function wireModal(){
       });
       if(celularesRaros.length && !confirm(`Este número no parece un celular peruano (9 dígitos que empiezan con 9):\n\n${celularesRaros.join('\n')}\n\nSi es un fijo o un número del extranjero, acepta para guardarlo igual. Si no, cancela y corrígelo.`)) return;
       // ---- Documento obligatorio, con formato válido y único ----
-      data.documento = normDocumento(data.documento);
-      const errDoc = validarDocumento(data.tipoDocumento, data.documento);
+      // Clientes antiguos: si no se tocó el documento (ni su tipo), se guarda tal cual sin exigirlo ni validarlo,
+      // para poder corregir otros datos (celular, dirección…) de fichas que se registraron sin documento o con uno antiguo.
+      const cliDocAntes = editing.id ? state.clientes.find(c=>c.id===editing.id) : null;
+      const docSinCambio = !!cliDocAntes && String(cliDocAntes.documento||'').trim()===String(data.documento||'').trim()
+        && (!cliDocAntes.tipoDocumento || cliDocAntes.tipoDocumento===data.tipoDocumento);
+      if(docSinCambio){ data.documento = cliDocAntes.documento===undefined ? data.documento : cliDocAntes.documento; if(!cliDocAntes.tipoDocumento && !data.documento) delete data.tipoDocumento; }
+      else data.documento = normDocumento(data.documento);
+      const errDoc = docSinCambio ? '' : validarDocumento(data.tipoDocumento, data.documento);
       if(errDoc){ errorCampo('mDocumento', errDoc); return; }
-      const mismoDoc = state.clientes.find(c=> c.id!==editing.id && normDocumento(c.documento)===data.documento);
+      const mismoDoc = docSinCambio || !data.documento ? null : state.clientes.find(c=> c.id!==editing.id && normDocumento(c.documento)===data.documento);
       if(mismoDoc){ errorCampo('mDocumento', `Ya existe un cliente con el ${data.tipoDocumento} ${data.documento}: ${mismoDoc.nombre}. No se puede registrar dos veces el mismo documento: busca a ese cliente en "Gestión de Clientes" y usa su ficha.`); return; }
       const duplicados = buscarClientesDuplicados(data.nombre, data.documento, editing.id);
       if(duplicados.length && !editing.duplicadoConfirmado){

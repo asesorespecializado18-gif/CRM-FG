@@ -46,6 +46,9 @@ La **Mesa de renovaciones** muestra las que vencen pronto y su seguimiento.
 ### Gestiones y seguimiento
 Desde la ficha del cliente: **+ Gestión** registra una llamada, visita o mensaje. **📋 Historial 360** muestra todo lo que se hizo con el cliente.
 
+### Historial de cambios (administrador)
+Menú lateral › **📋 Historial de auditoría**: quién creó, editó o eliminó cada registro. En pantalla se ven los últimos 3 meses. Nada se borra: el botón **🔎 Ver historial completo** busca en la nube por fechas, y se puede filtrar por usuario, acción o cliente. Si el administrador usa **Ver como**, sus cambios quedan a su nombre, con la nota «viendo como …».
+
 ## 3. Comisiones (administrador)
 
 - **Comisiones**: lo cobrado a la aseguradora, por mes y por moneda. Los pagos se registran sin duplicarse.

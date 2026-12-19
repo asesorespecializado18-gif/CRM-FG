@@ -166,7 +166,7 @@ function b360Datos(){
       `Comisión recibida: ${p.moneda||v.moneda} ${(Number(p.monto)||0).toFixed(2)}${p.reporte ? ` (${p.reporte})` : ''}`, p.nota, 'Pago de comisión', b360Redactar(p.nota)));
     (v.renovLog||[]).forEach(l=> reg(l.fecha, b360Persona(l.por), c, 'Renovaciones', `Seguimiento de renovación: ${(ESTADOS_RENOV.find(e=>e.id===l.estado)||{}).label||l.estado}`,
       b360Redactar(l.nota) || 'Estado de renovación actualizado', l.nota, 'Renovación'));
-    (v.cronogramaCuotas||[]).filter(q=>q.pagada && q.fechaPago).forEach(q=> reg(q.fechaPago, c.responsable, c, 'Cobranzas', 'Registro de pago de cuota',
+    (v.cronogramaCuotas||[]).filter(q=>q.pagada && q.fechaPago).forEach(q=> reg(q.fechaPago, q.pagadaPor ? b360Persona(q.pagadaPor) : c.responsable, c, 'Cobranzas', 'Registro de pago de cuota',
       `Cuota del ${fmtDate(q.fecha)} pagada (${v.moneda} ${(Number(q.monto)||0).toFixed(2)})`, '', 'Cuota'));
     if(!ventaActiva(v)) reg(v.fechaAnulacion || v.fechaVenta, c.responsable, c, c.area, 'Anulación de póliza',
       `Póliza anulada. Motivo: ${b360Redactar([v.motivoAnulacion, v.otroMotivoAnulacion].filter(Boolean).join(' – ')) || 'no indicado'}`, v.motivoAnulacion, 'Anulación');
@@ -251,8 +251,10 @@ function b360Datos(){
   // Duplicados: misma acción sobre el mismo caso, del mismo usuario, en menos de 15 minutos
   const dups = [];
   const grupos = new Map();
-  AUD.filter(r=> r.fecha.length>10).forEach(r=>{ const k = [r.caso, r.accion, r.usuario].join('|'); if(!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(r); });
-  grupos.forEach(l=> l.forEach((r,i)=>{ if(i && (new Date(r.fecha) - new Date(l[i-1].fecha)) < 15*60000){ r.duplicado = true; dups.push({ tipo:'Gestión repetida (auditoría)', casos: r.caso, cliente: casos.get(r.caso).cliente, detalle:`${r.accion} por ${r.usuario}: ${b360Fmt(l[i-1].fecha)} y ${r.fecha.slice(11,16)}`, recomendacion:'Se cuenta una sola vez; queda en la auditoría' }); } }));
+  // Se compara también QUÉ cambió (la descripción): dos cambios distintos al mismo caso no son repetidos. Se ordena por fecha
+  // (el historial viene del más nuevo al más antiguo) para medir bien los 15 minutos.
+  AUD.filter(r=> r.fecha.length>10).forEach(r=>{ const k = [r.caso, r.accion, r.usuario, r.original].join('|'); if(!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(r); });
+  grupos.forEach(l=> l.sort((a,b)=> a.fecha.localeCompare(b.fecha)).forEach((r,i)=>{ if(i && (new Date(r.fecha) - new Date(l[i-1].fecha)) < 15*60000){ r.duplicado = true; dups.push({ tipo:'Gestión repetida (auditoría)', casos: r.caso, cliente: casos.get(r.caso).cliente, detalle:`${r.accion} por ${r.usuario}: ${b360Fmt(l[i-1].fecha)} y ${r.fecha.slice(11,16)}`, recomendacion:'Se cuenta una sola vez; queda en la auditoría' }); } }));
   // Bitácora: la misma gestión (mismo caso, acción, resultado y usuario) anotada dos veces en menos de 15 minutos, p. ej. por doble clic
   const gruposBit = new Map();
   R.filter(r=> r.fuente==='Gestión registrada' && r.fecha.length>10).forEach(r=>{ const k = [r.caso, r.accion, r.resultado, r.usuario].join('|'); if(!gruposBit.has(k)) gruposBit.set(k, []); gruposBit.get(k).push(r); });
