@@ -553,6 +553,67 @@ const CIUDADES_PERU = [
   'Tarma','Satipo','Chanchamayo (La Merced)','Tingo María','Yurimaguas','Chepén','Pacasmayo','Guadalupe','Ferreñafe','Lambayeque',
   'Otuzco','Virú','Casma','Pativilca','Supe','Vitarte','San Vicente de Cañete','Otra ciudad',
 ];
+// ---- Ficha del cliente: ubigeo, canal preferido, Ley 29733, fecha de alta y quién registró ----
+// Ubigeo del Perú: departamento > provincia > "distrito|distrito|…". Fuente: paquete npm peru-ubigeo 0.1.3 (licencia MIT).
+const UBIGEO_PERU = {"Amazonas":{"Chachapoyas":"Chachapoyas|Asunción|Balsas|Cheto|Chiliquin|Chuquibamba|Granada|Huancas|La Jalca|Leimebamba|Levanto|Magdalena|Mariscal Castilla|Molinopampa|Montevideo|Olleros|Quinjalca|San Francisco de Daguas|San Isidro de Maino|Soloco|Sonche","Bagua":"Bagua|Aramango|Copallin|El Parco|Imaza|La Peca","Bongará":"Jumbilla|Chisquilla|Churuja|Corosha|Cuispes|Florida|Jazan|Recta|San Carlos|Shipasbamba|Valera|Yambrasbamba","Condorcanqui":"Nieva|El Cenepa|Río Santiago","Luya":"Lamud|Camporredondo|Cocabamba|Colcamar|Conila|Inguilpata|Longuita|Lonya Chico|Luya|Luya Viejo|María|Ocalli|Ocumal|Pisuquia|Providencia|San Cristóbal|San Francisco de Yeso|San Jerónimo|San Juan de Lopecancha|Santa Catalina|Santo Tomas|Tingo|Trita","Rodríguez de Mendoza":"San Nicolás|Chirimoto|Cochamal|Huambo|Limabamba|Longar|Mariscal Benavides|Milpuc|Omia|Santa Rosa|Totora|Vista Alegre","Utcubamba":"Bagua Grande|Cajaruro|Cumba|El Milagro|Jamalca|Lonya Grande|Yamon"},"Áncash":{"Huaraz":"Huaraz|Cochabamba|Colcabamba|Huanchay|Independencia|Jangas|La Libertad|Olleros|Pampas Grande|Pariacoto|Pira|Tarica","Aija":"Aija|Coris|Huacllan|La Merced|Succha","Antonio Raymondi":"Llamellin|Aczo|Chaccho|Chingas|Mirgas|San Juan de Rontoy","Asunción":"Chacas|Acochaca","Bolognesi":"Chiquian|Abelardo Pardo Lezameta|Antonio Raymondi|Aquia|Cajacay|Canis|Colquioc|Huallanca|Huasta|Huayllacayan|La Primavera|Mangas|Pacllon|San Miguel de Corpanqui|Ticllos","Carhuaz":"Carhuaz|Acopampa|Amashca|Anta|Ataquero|Marcara|Pariahuanca|San Miguel de Aco|Shilla|Tinco|Yungar","Carlos Fermín Fitzcarrald":"San Luis|San Nicolás|Yauya","Casma":"Casma|Buena Vista Alta|Comandante Noel|Yautan","Corongo":"Corongo|Aco|Bambas|Cusca|La Pampa|Yanac|Yupan","Huari":"Huari|Anra|Cajay|Chavin de Huantar|Huacachi|Huacchis|Huachis|Huantar|Masin|Paucas|Ponto|Rahuapampa|Rapayan|San Marcos|San Pedro de Chana|Uco","Huarmey":"Huarmey|Cochapeti|Culebras|Huayan|Malvas","Huaylas":"Caraz|Huallanca|Huata|Huaylas|Mato|Pamparomas|Pueblo Libre|Santa Cruz|Santo Toribio|Yuracmarca","Mariscal Luzuriaga":"Piscobamba|Casca|Eleazar Guzmán Barron|Fidel Olivas Escudero|Llama|Llumpa|Lucma|Musga","Ocros":"Ocros|Acas|Cajamarquilla|Carhuapampa|Cochas|Congas|Llipa|San Cristóbal de Rajan|San Pedro|Santiago de Chilcas","Pallasca":"Cabana|Bolognesi|Conchucos|Huacaschuque|Huandoval|Lacabamba|Llapo|Pallasca|Pampas|Santa Rosa|Tauca","Pomabamba":"Pomabamba|Huayllan|Parobamba|Quinuabamba","Recuay":"Recuay|Catac|Cotaparaco|Huayllapampa|Llacllin|Marca|Pampas Chico|Pararin|Tapacocha|Ticapampa","Santa":"Chimbote|Cáceres del Perú|Coishco|Macate|Moro|Nepeña|Samanco|Santa|Nuevo Chimbote","Sihuas":"Sihuas|Acobamba|Alfonso Ugarte|Cashapampa|Chingalpo|Huayllabamba|Quiches|Ragash|San Juan|Sicsibamba","Yungay":"Yungay|Cascapara|Mancos|Matacoto|Quillo|Ranrahirca|Shupluy|Yanama"},"Apurímac":{"Abancay":"Abancay|Chacoche|Circa|Curahuasi|Huanipaca|Lambrama|Pichirhua|San Pedro de Cachora|Tamburco","Andahuaylas":"Andahuaylas|Andarapa|Chiara|Huancarama|Huancaray|Huayana|Kishuara|Pacobamba|Pacucha|Pampachiri|Pomacocha|San Antonio de Cachi|San Jerónimo|San Miguel de Chaccrampa|Santa María de Chicmo|Talavera|Tumay Huaraca|Turpo|Kaquiabamba|José María Arguedas","Antabamba":"Antabamba|El Oro|Huaquirca|Juan Espinoza Medrano|Oropesa|Pachaconas|Sabaino","Aymaraes":"Chalhuanca|Capaya|Caraybamba|Chapimarca|Colcabamba|Cotaruse|Ihuayllo|Justo Apu Sahuaraura|Lucre|Pocohuanca|San Juan de Chacña|Sañayca|Soraya|Tapairihua|Tintay|Toraya|Yanaca","Cotabambas":"Tambobamba|Cotabambas|Coyllurqui|Haquira|Mara|Challhuahuacho","Chincheros":"Chincheros|Anco_Huallo|Cocharcas|Huaccana|Ocobamba|Ongoy|Uranmarca|Ranracancha|Rocchacc|El Porvenir|Los Chankas|Ahuayro","Grau":"Chuquibambilla|Curpahuasi|Gamarra|Huayllati|Mamara|Micaela Bastidas|Pataypampa|Progreso|San Antonio|Santa Rosa|Turpay|Vilcabamba|Virundo|Curasco"},"Arequipa":{"Arequipa":"Arequipa|Alto Selva Alegre|Cayma|Cerro Colorado|Characato|Chiguata|Jacobo Hunter|La Joya|Mariano Melgar|Miraflores|Mollebaya|Paucarpata|Pocsi|Polobaya|Quequeña|Sabandia|Sachaca|San Juan de Siguas|San Juan de Tarucani|Santa Isabel de Siguas|Santa Rita de Siguas|Socabaya|Tiabaya|Uchumayo|Vitor|Yanahuara|Yarabamba|Yura|José Luis Bustamante Y Rivero","Camaná":"Camaná|José María Quimper|Mariano Nicolás Valcárcel|Mariscal Cáceres|Nicolás de Pierola|Ocoña|Quilca|Samuel Pastor","Caravelí":"Caravelí|Acarí|Atico|Atiquipa|Bella Unión|Cahuacho|Chala|Chaparra|Huanuhuanu|Jaqui|Lomas|Quicacha|Yauca","Castilla":"Aplao|Andagua|Ayo|Chachas|Chilcaymarca|Choco|Huancarqui|Machaguay|Orcopampa|Pampacolca|Tipan|Uñon|Uraca|Viraco","Caylloma":"Chivay|Achoma|Cabanaconde|Callalli|Caylloma|Coporaque|Huambo|Huanca|Ichupampa|Lari|Lluta|Maca|Madrigal|San Antonio de Chuca|Sibayo|Tapay|Tisco|Tuti|Yanque|Majes","Condesuyos":"Chuquibamba|Andaray|Cayarani|Chichas|Iray|Río Grande|Salamanca|Yanaquihua","Islay":"Mollendo|Cocachacra|Dean Valdivia|Islay|Mejia|Punta de Bombón","La Uniòn":"Cotahuasi|Alca|Charcana|Huaynacotas|Pampamarca|Puyca|Quechualla|Sayla|Tauria|Tomepampa|Toro"},"Ayacucho":{"Huamanga":"Ayacucho|Acocro|Acos Vinchos|Carmen Alto|Chiara|Ocros|Pacaycasa|Quinua|San José de Ticllas|San Juan Bautista|Santiago de Pischa|Socos|Tambillo|Vinchos|Jesús Nazareno|Andrés Avelino Cáceres Dorregaray","Cangallo":"Cangallo|Chuschi|Los Morochucos|María Parado de Bellido|Paras|Totos","Huanca Sancos":"Sancos|Carapo|Sacsamarca|Santiago de Lucanamarca","Huanta":"Huanta|Ayahuanco|Huamanguilla|Iguain|Luricocha|Santillana|Sivia|Llochegua|Canayre|Uchuraccay|Pucacolpa|Chaca|Putis","La Mar":"San Miguel|Anco|Ayna|Chilcas|Chungui|Luis Carranza|Santa Rosa|Tambo|Samugari|Anchihuay|Oronccoy|Unión Progreso|Rio Magdalena|Ninabamba|Patibamba","Lucanas":"Puquio|Aucara|Cabana|Carmen Salcedo|Chaviña|Chipao|Huac-Huas|Laramate|Leoncio Prado|Llauta|Lucanas|Ocaña|Otoca|Saisa|San Cristóbal|San Juan|San Pedro|San Pedro de Palco|Sancos|Santa Ana de Huaycahuacho|Santa Lucia","Parinacochas":"Coracora|Chumpi|Coronel Castañeda|Pacapausa|Pullo|Puyusca|San Francisco de Rivacayco|Upahuacho","Pàucar del Sara Sara":"Pausa|Colta|Corculla|Lampa|Marcabamba|Oyolo|Pararca|San Javier de Alpabamba|San José de Ushua|Sara Sara","Sucre":"Querobamba|Belén|Chalcos|Chilcayoc|Huacaña|Morcolla|Paico|San Pedro de Larcay|San Salvador de Quije|Santiago de Paucaray|Soras","Víctor Fajardo":"Huancapi|Alcamenca|Apongo|Asquipata|Canaria|Cayara|Colca|Huamanquiquia|Huancaraylla|Hualla|Sarhua|Vilcanchos","Vilcas Huamán":"Vilcas Huaman|Accomarca|Carhuanca|Concepción|Huambalpa|Independencia|Saurama|Vischongo"},"Cajamarca":{"Cajamarca":"Cajamarca|Asunción|Chetilla|Cospan|Encañada|Jesús|Llacanora|Los Baños del Inca|Magdalena|Matara|Namora|San Juan","Cajabamba":"Cajabamba|Cachachi|Condebamba|Sitacocha","Celendín":"Celendín|Chumuch|Cortegana|Huasmin|Jorge Chávez|José Gálvez|Miguel Iglesias|Oxamarca|Sorochuco|Sucre|Utco|La Libertad de Pallan","Chota":"Chota|Anguia|Chadin|Chiguirip|Chimban|Choropampa|Cochabamba|Conchan|Huambos|Lajas|Llama|Miracosta|Paccha|Pion|Querocoto|San Juan de Licupis|Tacabamba|Tocmoche|Chalamarca","Contumazá":"Contumaza|Chilete|Cupisnique|Guzmango|San Benito|Santa Cruz de Toledo|Tantarica|Yonan","Cutervo":"Cutervo|Callayuc|Choros|Cujillo|La Ramada|Pimpingos|Querocotillo|San Andrés de Cutervo|San Juan de Cutervo|San Luis de Lucma|Santa Cruz|Santo Domingo de la Capilla|Santo Tomas|Socota|Toribio Casanova","Hualgayoc":"Bambamarca|Chugur|Hualgayoc","Jaén":"Jaén|Bellavista|Chontali|Colasay|Huabal|Las Pirias|Pomahuaca|Pucara|Sallique|San Felipe|San José del Alto|Santa Rosa","San Ignacio":"San Ignacio|Chirinos|Huarango|La Coipa|Namballe|San José de Lourdes|Tabaconas","San Marcos":"Pedro Gálvez|Chancay|Eduardo Villanueva|Gregorio Pita|Ichocan|José Manuel Quiroz|José Sabogal","San Miguel":"San Miguel|Bolívar|Calquis|Catilluc|El Prado|La Florida|Llapa|Nanchoc|Niepos|San Gregorio|San Silvestre de Cochan|Tongod|Unión Agua Blanca","San Pablo":"San Pablo|San Bernardino|San Luis|Tumbaden","Santa Cruz":"Santa Cruz|Andabamba|Catache|Chancaybaños|La Esperanza|Ninabamba|Pulan|Saucepampa|Sexi|Uticyacu|Yauyucan"},"Callao":{"Prov. Const. del Callao":"Callao|Bellavista|Carmen de la Legua Reynoso|La Perla|La Punta|Ventanilla|Mi Perú"},"Cusco":{"Cusco":"Cusco|Ccorca|Poroy|San Jerónimo|San Sebastian|Santiago|Saylla|Wanchaq","Acomayo":"Acomayo|Acopia|Acos|Mosoc Llacta|Pomacanchi|Rondocan|Sangarara","Anta":"Anta|Ancahuasi|Cachimayo|Chinchaypujio|Huarocondo|Limatambo|Mollepata|Pucyura|Zurite","Calca":"Calca|Coya|Lamay|Lares|Pisac|San Salvador|Taray|Yanatile","Canas":"Yanaoca|Checca|Kunturkanki|Langui|Layo|Pampamarca|Quehue|Tupac Amaru","Canchis":"Sicuani|Checacupe|Combapata|Marangani|Pitumarca|San Pablo|San Pedro|Tinta","Chumbivilcas":"Santo Tomas|Capacmarca|Chamaca|Colquemarca|Livitaca|Llusco|Quiñota|Velille","Espinar":"Espinar|Condoroma|Coporaque|Ocoruro|Pallpata|Pichigua|Suyckutambo|Alto Pichigua","La Convención":"Santa Ana|Echarate|Huayopata|Maranura|Ocobamba|Quellouno|Kimbiri|Santa Teresa|Vilcabamba|Pichari|Inkawasi|Villa Virgen|Villa Kintiarina|Megantoni|Kumpirushiato|Cielo Punco|Manitea|Unión Ashaninka","Paruro":"Paruro|Accha|Ccapi|Colcha|Huanoquite|Omacha|Paccaritambo|Pillpinto|Yaurisque","Paucartambo":"Paucartambo|Caicay|Challabamba|Colquepata|Huancarani|Kosñipata","Quispicanchi":"Urcos|Andahuaylillas|Camanti|Ccarhuayo|Ccatca|Cusipata|Huaro|Lucre|Marcapata|Ocongate|Oropesa|Quiquijana","Urubamba":"Urubamba|Chinchero|Huayllabamba|Machupicchu|Maras|Ollantaytambo|Yucay"},"Huancavelica":{"Huancavelica":"Huancavelica|Acobambilla|Acoria|Conayca|Cuenca|Huachocolpa|Huayllahuara|Izcuchaca|Laria|Manta|Mariscal Cáceres|Moya|Nuevo Occoro|Palca|Pilchaca|Vilca|Yauli|Ascensión|Huando","Acobamba":"Acobamba|Andabamba|Anta|Caja|Marcas|Paucara|Pomacocha|Rosario","Angaraes":"Lircay|Anchonga|Callanmarca|Ccochaccasa|Chincho|Congalla|Huanca-Huanca|Huayllay Grande|Julcamarca|San Antonio de Antaparco|Santo Tomas de Pata|Secclla","Castrovirreyna":"Castrovirreyna|Arma|Aurahua|Capillas|Chupamarca|Cocas|Huachos|Huamatambo|Mollepampa|San Juan|Santa Ana|Tantara|Ticrapo","Churcampa":"Churcampa|Anco|Chinchihuasi|El Carmen|La Merced|Locroja|Paucarbamba|San Miguel de Mayocc|San Pedro de Coris|Pachamarca|Cosme","Huaytará":"Huaytara|Ayavi|Córdova|Huayacundo Arma|Laramarca|Ocoyo|Pilpichaca|Querco|Quito-Arma|San Antonio de Cusicancha|San Francisco de Sangayaico|San Isidro|Santiago de Chocorvos|Santiago de Quirahuara|Santo Domingo de Capillas|Tambo","Tayacaja":"Pampas|Acostambo|Acraquia|Ahuaycha|Colcabamba|Daniel Hernández|Huachocolpa|Huaribamba|Ñahuimpuquio|Pazos|Quishuar|Salcabamba|Salcahuasi|San Marcos de Rocchac|Surcubamba|Tintay Puncu|Quichuas|Andaymarca|Roble|Pichos|Santiago de Tucuma|Lambras|Cochabamba"},"Huánuco":{"Huánuco":"Huanuco|Amarilis|Chinchao|Churubamba|Margos|Quisqui (Kichki)|San Francisco de Cayran|San Pedro de Chaulan|Santa María del Valle|Yarumayo|Pillco Marca|Yacus|San Pablo de Pillao","Ambo":"Ambo|Cayna|Colpas|Conchamarca|Huacar|San Francisco|San Rafael|Tomay Kichwa","Dos de Mayo":"La Unión|Chuquis|Marías|Pachas|Quivilla|Ripan|Shunqui|Sillapata|Yanas","Huacaybamba":"Huacaybamba|Canchabamba|Cochabamba|Pinra","Huamalíes":"Llata|Arancay|Chavín de Pariarca|Jacas Grande|Jircan|Miraflores|Monzón|Punchao|Puños|Singa|Tantamayo","Leoncio Prado":"Rupa-Rupa|Daniel Alomía Robles|Hermílio Valdizan|José Crespo y Castillo|Luyando|Mariano Damaso Beraun|Pucayacu|Castillo Grande|Pueblo Nuevo|Santo Domingo de Anda","Marañón":"Huacrachuco|Cholon|San Buenaventura|La Morada|Santa Rosa de Alto Yanajanca","Pachitea":"Panao|Chaglla|Molino|Umari","Puerto Inca":"Puerto Inca|Codo del Pozuzo|Honoria|Tournavista|Yuyapichis","Lauricocha":"Jesús|Baños|Jivia|Queropalca|Rondos|San Francisco de Asís|San Miguel de Cauri","Yarowilca":"Chavinillo|Cahuac|Chacabamba|Aparicio Pomares|Jacas Chico|Obas|Pampamarca|Choras"},"Ica":{"Ica":"Ica|La Tinguiña|Los Aquijes|Ocucaje|Pachacutec|Parcona|Pueblo Nuevo|Salas|San José de Los Molinos|San Juan Bautista|Santiago|Subtanjalla|Tate|Yauca del Rosario","Chincha":"Chincha Alta|Alto Laran|Chavin|Chincha Baja|El Carmen|Grocio Prado|Pueblo Nuevo|San Juan de Yanac|San Pedro de Huacarpana|Sunampe|Tambo de Mora","Nasca":"Nasca|Changuillo|El Ingenio|Marcona|Vista Alegre","Palpa":"Palpa|Llipata|Río Grande|Santa Cruz|Tibillo","Pisco":"Pisco|Huancano|Humay|Independencia|Paracas|San Andrés|San Clemente|Tupac Amaru Inca"},"Junín":{"Huancayo":"Huancayo|Carhuacallanga|Chacapampa|Chicche|Chilca|Chongos Alto|Chupuro|Colca|Cullhuas|El Tambo|Huacrapuquio|Hualhuas|Huancan|Huasicancha|Huayucachi|Ingenio|Pariahuanca|Pilcomayo|Pucara|Quichuay|Quilcas|San Agustín|San Jerónimo de Tunan|Saño|Sapallanga|Sicaya|Santo Domingo de Acobamba|Viques","Concepción":"Concepción|Aco|Andamarca|Chambara|Cochas|Comas|Heroínas Toledo|Manzanares|Mariscal Castilla|Matahuasi|Mito|Nueve de Julio|Orcotuna|San José de Quero|Santa Rosa de Ocopa","Chanchamayo":"Chanchamayo|Perene|Pichanaqui|San Luis de Shuaro|San Ramón|Vitoc|Sangani","Jauja":"Jauja|Acolla|Apata|Ataura|Canchayllo|Curicaca|El Mantaro|Huamali|Huaripampa|Huertas|Janjaillo|Julcán|Leonor Ordóñez|Llocllapampa|Marco|Masma|Masma Chicche|Molinos|Monobamba|Muqui|Muquiyauyo|Paca|Paccha|Pancan|Parco|Pomacancha|Ricran|San Lorenzo|San Pedro de Chunan|Sausa|Sincos|Tunan Marca|Yauli|Yauyos","Junín":"Junin|Carhuamayo|Ondores|Ulcumayo","Satipo":"Satipo|Coviriali|Llaylla|Mazamari|Pampa Hermosa|Pangoa|Río Negro|Río Tambo|Vizcatán del Ene","Tarma":"Tarma|Acobamba|Huaricolca|Huasahuasi|La Unión|Palca|Palcamayo|San Pedro de Cajas|Tapo","Yauli":"La Oroya|Chacapalpa|Huay-Huay|Marcapomacocha|Morococha|Paccha|Santa Bárbara de Carhuacayan|Santa Rosa de Sacco|Suitucancha|Yauli","Chupaca":"Chupaca|Ahuac|Chongos Bajo|Huachac|Huamancaca Chico|San Juan de Iscos|San Juan de Jarpa|Tres de Diciembre|Yanacancha"},"La Libertad":{"Trujillo":"Trujillo|El Porvenir|Florencia de Mora|Huanchaco|La Esperanza|Laredo|Moche|Poroto|Salaverry|Simbal|Victor Larco Herrera|Alto Trujillo","Ascope":"Ascope|Chicama|Chocope|Magdalena de Cao|Paijan|Rázuri|Santiago de Cao|Casa Grande","Bolívar":"Bolívar|Bambamarca|Condormarca|Longotea|Uchumarca|Ucuncha","Chepén":"Chepen|Pacanga|Pueblo Nuevo","Julcán":"Julcan|Calamarca|Carabamba|Huaso","Otuzco":"Otuzco|Agallpampa|Charat|Huaranchal|La Cuesta|Mache|Paranday|Salpo|Sinsicap|Usquil","Pacasmayo":"San Pedro de Lloc|Guadalupe|Jequetepeque|Pacasmayo|San José","Pataz":"Tayabamba|Buldibuyo|Chillia|Huancaspata|Huaylillas|Huayo|Ongon|Parcoy|Pataz|Pias|Santiago de Challas|Taurija|Urpay","Sánchez Carrión":"Huamachuco|Chugay|Cochorco|Curgos|Marcabal|Sanagoran|Sarin|Sartimbamba","Santiago de Chuco":"Santiago de Chuco|Angasmarca|Cachicadan|Mollebamba|Mollepata|Quiruvilca|Santa Cruz de Chuca|Sitabamba","Gran Chimú":"Cascas|Lucma|Marmot|Sayapullo","Virú":"Viru|Chao|Guadalupito"},"Lambayeque":{"Chiclayo":"Chiclayo|Chongoyape|Eten|Eten Puerto|José Leonardo Ortiz|La Victoria|Lagunas|Monsefu|Nueva Arica|Oyotun|Picsi|Pimentel|Reque|Santa Rosa|Saña|Cayalti|Patapo|Pomalca|Pucala|Tuman","Ferreñafe":"Ferreñafe|Cañaris|Incahuasi|Manuel Antonio Mesones Muro|Pitipo|Pueblo Nuevo","Lambayeque":"Lambayeque|Chochope|Illimo|Jayanca|Mochumi|Morrope|Motupe|Olmos|Pacora|Salas|San José|Tucume"},"Lima":{"Lima":"Lima|Ancón|Ate|Barranco|Breña|Carabayllo|Chaclacayo|Chorrillos|Cieneguilla|Comas|El Agustino|Independencia|Jesús María|La Molina|La Victoria|Lince|Los Olivos|Lurigancho|Lurin|Magdalena del Mar|Pueblo Libre|Miraflores|Pachacamac|Pucusana|Puente Piedra|Punta Hermosa|Punta Negra|Rímac|San Bartolo|San Borja|San Isidro|San Juan de Lurigancho|San Juan de Miraflores|San Luis|San Martín de Porres|San Miguel|Santa Anita|Santa María del Mar|Santa Rosa|Santiago de Surco|Surquillo|Villa El Salvador|Villa María del Triunfo","Barranca":"Barranca|Paramonga|Pativilca|Supe|Supe Puerto","Cajatambo":"Cajatambo|Copa|Gorgor|Huancapon|Manas","Canta":"Canta|Arahuay|Huamantanga|Huaros|Lachaqui|San Buenaventura|Santa Rosa de Quives","Cañete":"San Vicente de Cañete|Asia|Calango|Cerro Azul|Chilca|Coayllo|Imperial|Lunahuana|Mala|Nuevo Imperial|Pacaran|Quilmana|San Antonio|San Luis|Santa Cruz de Flores|Zúñiga","Huaral":"Huaral|Atavillos Alto|Atavillos Bajo|Aucallama|Chancay|Ihuari|Lampian|Pacaraos|San Miguel de Acos|Santa Cruz de Andamarca|Sumbilca|Veintisiete de Noviembre","Huarochirí":"Matucana|Antioquia|Callahuanca|Carampoma|Chicla|Cuenca|Huachupampa|Huanza|Huarochiri|Lahuaytambo|Langa|Laraos|Mariatana|Ricardo Palma|San Andrés de Tupicocha|San Antonio|San Bartolomé|San Damian|San Juan de Iris|San Juan de Tantaranche|San Lorenzo de Quinti|San Mateo|San Mateo de Otao|San Pedro de Casta|San Pedro de Huancayre|Sangallaya|Santa Cruz de Cocachacra|Santa Eulalia|Santiago de Anchucaya|Santiago de Tuna|Santo Domingo de Los Olleros|Surco","Huaura":"Huacho|Ambar|Caleta de Carquin|Checras|Hualmay|Huaura|Leoncio Prado|Paccho|Santa Leonor|Santa María|Sayan|Vegueta","Oyón":"Oyon|Andajes|Caujul|Cochamarca|Navan|Pachangara","Yauyos":"Yauyos|Alis|Allauca|Ayaviri|Azángaro|Cacra|Carania|Catahuasi|Chocos|Cochas|Colonia|Hongos|Huampara|Huancaya|Huangascar|Huantan|Huañec|Laraos|Lincha|Madean|Miraflores|Omas|Putinza|Quinches|Quinocay|San Joaquín|San Pedro de Pilas|Tanta|Tauripampa|Tomas|Tupe|Viñac|Vitis"},"Loreto":{"Maynas":"Iquitos|Alto Nanay|Fernando Lores|Indiana|Las Amazonas|Mazan|Napo|Punchana|Torres Causana|Belén|San Juan Bautista","Alto Amazonas":"Yurimaguas|Balsapuerto|Jeberos|Lagunas|Santa Cruz|Teniente Cesar López Rojas","Loreto":"Nauta|Parinari|Tigre|Trompeteros|Urarinas","Mariscal Ramón Castilla":"Ramón Castilla|Pebas|Yavari|San Pablo|Santa Rosa de Loreto","Requena":"Requena|Alto Tapiche|Capelo|Emilio San Martín|Maquia|Puinahua|Saquena|Soplin|Tapiche|Jenaro Herrera|Yaquerana","Ucayali":"Contamana|Inahuaya|Padre Márquez|Pampa Hermosa|Sarayacu|Vargas Guerra","Datem del Marañón":"Barranca|Cahuapanas|Manseriche|Morona|Pastaza|Andoas","Putumayo":"Putumayo|Rosa Panduro|Teniente Manuel Clavero|Yaguas"},"Madre de Dios":{"Tambopata":"Tambopata|Inambari|Las Piedras|Laberinto","Manu":"Manu|Fitzcarrald|Madre de Dios|Huepetuhe","Tahuamanu":"Iñapari|Iberia|Tahuamanu"},"Moquegua":{"Mariscal Nieto":"Moquegua|Carumas|Cuchumbaya|Samegua|San Cristóbal|Torata|San Antonio","General Sánchez Cerro":"Omate|Chojata|Coalaque|Ichuña|La Capilla|Lloque|Matalaque|Puquina|Quinistaquillas|Ubinas|Yunga","Ilo":"Ilo|El Algarrobal|Pacocha"},"Pasco":{"Pasco":"Chaupimarca|Huachon|Huariaca|Huayllay|Ninacaca|Pallanchacra|Paucartambo|San Francisco de Asís de Yarusyacan|Simon Bolívar|Ticlacayan|Tinyahuarco|Vicco|Yanacancha","Daniel Alcides Carrión":"Yanahuanca|Chacayan|Goyllarisquizga|Paucar|San Pedro de Pillao|Santa Ana de Tusi|Tapuc|Vilcabamba","Oxapampa":"Oxapampa|Chontabamba|Huancabamba|Palcazu|Pozuzo|Puerto Bermúdez|Villa Rica|Constitución"},"Piura":{"Piura":"Piura|Castilla|Catacaos|Cura Mori|El Tallan|La Arena|La Unión|Las Lomas|Tambo Grande|Veintiseis de Octubre","Ayabaca":"Ayabaca|Frias|Jilili|Lagunas|Montero|Pacaipampa|Paimas|Sapillica|Sicchez|Suyo","Huancabamba":"Huancabamba|Canchaque|El Carmen de la Frontera|Huarmaca|Lalaquiz|San Miguel de El Faique|Sondor|Sondorillo","Morropón":"Chulucanas|Buenos Aires|Chalaco|La Matanza|Morropon|Salitral|San Juan de Bigote|Santa Catalina de Mossa|Santo Domingo|Yamango","Paita":"Paita|Amotape|Arenal|Colan|La Huaca|Tamarindo|Vichayal","Sullana":"Sullana|Bellavista|Ignacio Escudero|Lancones|Marcavelica|Miguel Checa|Querecotillo|Salitral","Talara":"Pariñas|El Alto|La Brea|Lobitos|Los Organos|Mancora","Sechura":"Sechura|Bellavista de la Unión|Bernal|Cristo Nos Valga|Vice|Rinconada Llicuar"},"Puno":{"Puno":"Puno|Acora|Amantani|Atuncolla|Capachica|Chucuito|Coata|Huata|Mañazo|Paucarcolla|Pichacani|Plateria|San Antonio|Tiquillaca|Vilque","Azángaro":"Azángaro|Achaya|Arapa|Asillo|Caminaca|Chupa|José Domingo Choquehuanca|Muñani|Potoni|Saman|San Anton|San José|San Juan de Salinas|Santiago de Pupuja|Tirapata","Carabaya":"Macusani|Ajoyani|Ayapata|Coasa|Corani|Crucero|Ituata|Ollachea|San Gaban|Usicayos","Chucuito":"Juli|Desaguadero|Huacullani|Kelluyo|Pisacoma|Pomata|Zepita","El Collao":"Ilave|Capazo|Pilcuyo|Santa Rosa|Conduriri","Huancané":"Huancane|Cojata|Huatasani|Inchupalla|Pusi|Rosaspata|Taraco|Vilque Chico","Lampa":"Lampa|Cabanilla|Calapuja|Nicasio|Ocuviri|Palca|Paratia|Pucara|Santa Lucia|Vilavila","Melgar":"Ayaviri|Antauta|Cupi|Llalli|Macari|Nuñoa|Orurillo|Santa Rosa|Umachiri","Moho":"Moho|Conima|Huayrapata|Tilali","San Antonio de Putina":"Putina|Ananea|Pedro Vilca Apaza|Quilcapuncu|Sina","San Román":"Juliaca|Cabana|Cabanillas|Caracoto|San Miguel","Sandia":"Sandia|Cuyocuyo|Limbani|Patambuco|Phara|Quiaca|San Juan del Oro|Yanahuaya|Alto Inambari|San Pedro de Putina Punco","Yunguyo":"Yunguyo|Anapia|Copani|Cuturapi|Ollaraya|Tinicachi|Unicachi"},"San Martín":{"Moyobamba":"Moyobamba|Calzada|Habana|Jepelacio|Soritor|Yantalo","Bellavista":"Bellavista|Alto Biavo|Bajo Biavo|Huallaga|San Pablo|San Rafael","El Dorado":"San José de Sisa|Agua Blanca|San Martín|Santa Rosa|Shatoja","Huallaga":"Saposoa|Alto Saposoa|El Eslabón|Piscoyacu|Sacanche|Tingo de Saposoa","Lamas":"Lamas|Alonso de Alvarado|Barranquita|Caynarachi|Cuñumbuqui|Pinto Recodo|Rumisapa|San Roque de Cumbaza|Shanao|Tabalosos|Zapatero","Mariscal Cáceres":"Juanjuí|Campanilla|Huicungo|Pachiza|Pajarillo","Picota":"Picota|Buenos Aires|Caspisapa|Pilluana|Pucacaca|San Cristóbal|San Hilarión|Shamboyacu|Tingo de Ponasa|Tres Unidos","Rioja":"Rioja|Awajun|Elías Soplin Vargas|Nueva Cajamarca|Pardo Miguel|Posic|San Fernando|Yorongos|Yuracyacu","San Martín":"Tarapoto|Alberto Leveau|Cacatachi|Chazuta|Chipurana|El Porvenir|Huimbayoc|Juan Guerra|La Banda de Shilcayo|Morales|Papaplaya|San Antonio|Sauce|Shapaja","Tocache":"Tocache|Nuevo Progreso|Polvora|Shunte|Uchiza|Santa Lucia"},"Tacna":{"Tacna":"Tacna|Alto de la Alianza|Calana|Ciudad Nueva|Inclan|Pachia|Palca|Pocollay|Sama|Coronel Gregorio Albarracín Lanchipa|La Yarada los Palos","Candarave":"Candarave|Cairani|Camilaca|Curibaya|Huanuara|Quilahuani","Jorge Basadre":"Locumba|Ilabaya|Ite","Tarata":"Tarata|Héroes Albarracín|Estique|Estique-Pampa|Sitajara|Susapaya|Tarucachi|Ticaco"},"Tumbes":{"Tumbes":"Tumbes|Corrales|La Cruz|Pampas de Hospital|San Jacinto|San Juan de la Virgen","Contralmirante Villar":"Zorritos|Casitas|Canoas de Punta Sal","Zarumilla":"Zarumilla|Aguas Verdes|Matapalo|Papayal"},"Ucayali":{"Coronel Portillo":"Calleria|Campoverde|Iparia|Masisea|Yarinacocha|Nueva Requena|Manantay","Atalaya":"Raymondi|Sepahua|Tahuania|Yurua","Padre Abad":"Padre Abad|Irazola|Curimana|Neshuya|Alexander Von Humboldt|Huipoca|Boqueron","Purús":"Purus"}};
+const CANALES_CONTACTO = [ { id:'whatsapp', label:'WhatsApp' }, { id:'llamada', label:'Llamada' }, { id:'correo', label:'Correo' } ];
+const MEDIOS_CONSENTIMIENTO = [ { id:'firma', label:'Firma en un documento' }, { id:'whatsapp', label:'Por WhatsApp' }, { id:'correo', label:'Por correo' }, { id:'verbal', label:'De palabra o por llamada' } ];
+const TEXTO_CONSENTIMIENTO_29733 = 'El cliente autoriza a FG Seguros a guardar y usar sus datos personales para cotizar, emitir y gestionar sus seguros y para contactarlo sobre ellos (Ley 29733 de Protección de Datos Personales).';
+// Quién está usando el CRM de verdad (aunque el administrador esté en "ver como"): nombre y correo de acceso
+function autorSesionReal(){
+  const s = sesionUsuario;
+  const nombre = s ? (s.nombre || (s.rol==='admin' ? 'Administrador' : s.rol)) : 'Administrador';
+  let correo = '';
+  try{ correo = (fbAuth && fbAuth.currentUser && fbAuth.currentUser.email) || ''; }catch(e){}
+  return correo ? `${nombre} (${correo})` : nombre;
+}
+// La fecha de alta y quién registró se ponen solo al crear un cliente. Los clientes antiguos no se tocan.
+function marcarAltaCliente(cli, origen){
+  if(!cli || cli.fechaAlta) return cli;
+  cli.fechaAlta = new Date().toISOString();
+  cli.registradoPor = autorSesionReal();
+  if(origen) cli.origenAlta = origen;
+  return cli;
+}
+// Alta de un cliente: la guardada, o la del historial de cambios para clientes antiguos (aprox = true)
+function altaCliente(c){
+  if(!c) return null;
+  if(c.fechaAlta) return { fecha: c.fechaAlta, por: c.registradoPor || '', aprox: false };
+  const a = (state.auditoria||[]).filter(x=> x && x.entidad==='cliente' && x.accion==='crear' && x.entidadId===c.id).pop();
+  return a ? { fecha: a.fecha, por: a.autor || '', aprox: true } : null;
+}
+function extraColsCliente(c){
+  const alta = altaCliente(c);
+  return [c.departamento||'', c.provincia||'', c.distrito||'', (CANALES_CONTACTO.find(x=>x.id===c.canalPreferido)||{}).label||'',
+    c.consentimientoDatos ? 'Sí' : 'No', c.consentimientoFecha ? fmtFechaHora(c.consentimientoFecha) : '',
+    alta ? fmtFechaHora(alta.fecha) + (alta.aprox ? ' (historial)' : '') : '', alta ? alta.por : ''];
+}
+function fmtFechaHora(iso){
+  const d = new Date(iso); if(isNaN(d)) return '—';
+  return d.toLocaleDateString('es-PE', { day:'2-digit', month:'2-digit', year:'numeric' }) + ' ' + d.toLocaleTimeString('es-PE', { hour:'2-digit', minute:'2-digit' });
+}
+const esClienteEmpresa = c => !!c && (c.tipoDocumento==='RUC' || /^\d{11}$/.test(String(c.documento||'')));
+// La "ciudad" de siempre se sigue llenando a partir del distrito o la provincia, para que listas y filtros sigan igual
+function ciudadDesdeUbigeo(dep, prov, dist){
+  if(dist && CIUDADES_PERU.includes(dist)) return dist;
+  if(prov==='Prov. Const. del Callao') return 'Callao';
+  if(prov && CIUDADES_PERU.includes(prov)) return prov;
+  return prov || dep || '';
+}
+function ubigeoTexto(c){ return [c.distrito, c.provincia && c.provincia!==c.distrito ? c.provincia : '', c.departamento && c.departamento!==c.provincia ? c.departamento : ''].filter(Boolean).join(', '); }
+// Avisos junto al campo (en vez de ventanas emergentes)
+function errorCampo(id, msg){
+  const inp = document.getElementById(id);
+  if(!inp){ mostrarErrorModal(msg); return; }
+  let e = document.getElementById(id + '__err');
+  if(!e){ e = document.createElement('div'); e.id = id + '__err'; e.className = 'campo-error'; e.style.cssText = 'color:var(--danger);font-size:12.5px;font-weight:600;margin-top:4px;'; inp.insertAdjacentElement('afterend', e); }
+  e.textContent = '⚠ ' + msg;
+  inp.style.borderColor = 'var(--danger)';
+  try{ inp.focus(); inp.scrollIntoView({ behavior:'smooth', block:'center' }); }catch(_){}
+}
+function limpiarErrorCampo(id){ const e = document.getElementById(id + '__err'); if(e) e.remove(); const inp = document.getElementById(id); if(inp) inp.style.borderColor = ''; }
+function limpiarErroresCampo(){ document.querySelectorAll('.campo-error').forEach(e=> limpiarErrorCampo(e.id.replace(/__err$/,''))); }
+
 
 let state = { clientes: [], asesores: [], ventas: [], siniestros: [], folioVenta: 0, folioSiniestro: 0, metas: { general: 0, porAsesor: {} }, aseguradoras: ASEGURADORAS_DEFAULT.slice(), oficinas: [], tipoCambio: 3.75, productosPersonalizados: [], tema: 'claro', auth: { email: 'asesorespecializado18@gmail.com', dni: '46806411', passwordHash: null } };
 let sesionIniciada = false;
@@ -2036,12 +2097,12 @@ async function descargarRespaldo(){
 
   // Además del respaldo JSON, descarga también un Excel de la cartera de clientes actualizado
   try{
-    const headers = ['Nombre / Razón social','Tipo doc','Documento','Dirección','Ciudad','Celular 1','Celular 2','Correo 1','Correo 2','Persona de contacto','Estado de contacto','Etiquetas','OBS','# Ventas'];
+    const headers = ['Nombre / Razón social','Tipo doc','Documento','Dirección','Ciudad','Celular 1','Celular 2','Correo 1','Correo 2','Persona de contacto','Estado de contacto','Etiquetas','OBS','# Ventas','Departamento','Provincia','Distrito','Canal preferido','Autoriza datos (Ley 29733)','Fecha autorización','Fecha de alta','Registrado por'];
     const rows = state.clientes.map(c=>{
       const n = state.ventas.filter(v=>v.clienteId===c.id).length;
       const est = ESTADOS_CONTACTO.find(e=>e.id===(c.estadoContacto||'nuevo'));
       const tags = (c.etiquetas||[]).map(tid=>{ const t=ETIQUETAS_CLIENTE.find(x=>x.id===tid); return t?t.label:''; }).filter(Boolean).join(', ');
-      return [c.nombre, c.tipoDocumento||'DNI', c.documento||'', c.direccion||'', c.ciudad||'', c.celular1||c.telefono||'', c.celular2||'', c.email||'', c.email2||'', c.personaContacto||'', est?est.label:'', tags, c.datosAdicionales||'', n];
+      return [c.nombre, c.tipoDocumento||'DNI', c.documento||'', c.direccion||'', c.ciudad||'', c.celular1||c.telefono||'', c.celular2||'', c.email||'', c.email2||'', c.personaContacto||'', est?est.label:'', tags, c.datosAdicionales||'', n, ...extraColsCliente(c)];
     });
     exportExcel(`clientes-respaldo-${fecha}.xlsx`, headers, rows);
   }catch(e){ console.error('No se pudo generar el Excel de clientes junto al respaldo', e); }
@@ -3635,6 +3696,7 @@ function wireVentas(){
                 celular2: buscar(fila,'celular 2','celular2'),
                 email: buscar(fila,'correo electrónico','correo electronico','correo'),
                 estadoContacto:'cliente', etiquetas:[] };
+              marcarAltaCliente(cli, 'importación Excel');
               state.clientes.push(cli);
               clientesCreados++;
             }
@@ -4056,7 +4118,7 @@ function importarHistorialPolizas(data){
     let cli = buscarCliente(f.cliente||{});
     if(!cli){
       cli = { id: uid(), nombre: f.cliente.nombre, tipoDocumento: f.cliente.tipoDocumento||'RUC', documento: f.cliente.documento||'', estadoContacto:'cliente', etiquetas:[], datosAdicionales: f.cliente.nota||'' };
-      state.clientes.push(cli); resumen.clientesCreados++;
+      marcarAltaCliente(cli, 'carga de historial'); state.clientes.push(cli); resumen.clientesCreados++;
       registrarAuditoria('crear','cliente',cli.id,`Cliente (historial Alta): ${cli.nombre}`);
     }
     let v = state.ventas.find(x=>x.cargaId && x.cargaId===f.cargaId);
@@ -4946,6 +5008,7 @@ function wirePolizas(){
               let cli = state.clientes.find(c=> norm(c.nombre)===norm(nombreCliente));
               if(!cli){
                 cli = { id: uid(), nombre: nombreCliente, estadoContacto:'cliente', etiquetas:[] };
+                marcarAltaCliente(cli, 'importación Excel');
                 state.clientes.push(cli);
                 clientesCreados++;
               }
@@ -8073,7 +8136,7 @@ const CX_ENTIDADES = {
       const doc = f['DNI / RUC'];
       return { id: uid(), estadoContacto:'nuevo', etiquetas:[], tipoDocumento: doc && doc.length===11 ? 'RUC' : 'DNI' };
     },
-    agregar(c){ state.clientes.push(c); },
+    agregar(c){ marcarAltaCliente(c, 'importación Excel'); state.clientes.push(c); },
   },
 
   polizas: {
@@ -8182,7 +8245,7 @@ const CX_ENTIDADES = {
       }
       if(nuevo && ctx.renovacionDe && !['renovado','no_renueva'].includes((ctx.renovacionDe.renov||{}).estado)) marcarRenovacion(ctx.renovacionDe, 'renovado', `Renovada con ${folioV(v.folio)} (Excel)`);
     },
-    agregar(v, ctx){ if(ctx.clienteNuevo) state.clientes.push(ctx.clienteNuevo); state.ventas.push(v); },
+    agregar(v, ctx){ if(ctx.clienteNuevo){ marcarAltaCliente(ctx.clienteNuevo, 'importación Excel'); state.clientes.push(ctx.clienteNuevo); } state.ventas.push(v); },
   },
 
   siniestros: {
@@ -8917,8 +8980,14 @@ function viewFichaCliente(id){
         <div><b>Correo:</b> ${c.email||'—'}</div>
         <div><b>Dirección:</b> ${c.direccion||'—'}</div>
         <div><b>Persona de contacto:</b> ${c.personaContacto||'—'}</div>
-        <div><b>Cumpleaños:</b> ${c.fechaNacimiento?fmtDate(c.fechaNacimiento):'—'}</div>
+        ${esClienteEmpresa(c) ? `<div><b>Representante legal:</b> ${escHTML(c.representanteLegal||'—')}${c.representanteCargo ? ' ('+escHTML(c.representanteCargo)+')' : ''}</div><div><b>Giro:</b> ${escHTML(c.giro||'—')}</div>` : `<div><b>Cumpleaños:</b> ${c.fechaNacimiento?fmtDate(c.fechaNacimiento):'—'}</div>`}
+        <div><b>Ubicación:</b> ${escHTML(ubigeoTexto(c) || c.ciudad || '—')}</div>
+        <div><b>Canal preferido:</b> ${escHTML((CANALES_CONTACTO.find(x=>x.id===c.canalPreferido)||{}).label || '—')}</div>
       </div>
+      ${(()=>{ const alta = altaCliente(c); return `<div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:10px;font-size:12.5px;color:var(--ink-soft);">
+        <span>🗓 ${alta ? `Alta: ${fmtFechaHora(alta.fecha)}${alta.por ? ' · por ' + escHTML(alta.por) : ''}${alta.aprox ? ' (según el historial)' : ''}` : 'Alta: sin dato (cliente antiguo)'}</span>
+        <span>${c.consentimientoDatos ? `✅ Autorizó el uso de sus datos (Ley 29733)${c.consentimientoFecha ? ' el ' + fmtFechaHora(c.consentimientoFecha) : ''}${c.consentimientoPor ? ' · marcado por ' + escHTML(c.consentimientoPor) : ''}` : `<span style="color:var(--danger);font-weight:600;">⚠ Falta la autorización de datos (Ley 29733)</span>`}</span>
+      </div>`; })()}
     </div>
     ${(()=>{ // ---- Cartera del cliente: resumen, semáforo y datos por completar ----
       const esc = t => String(t??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
@@ -9277,13 +9346,13 @@ function wireClientes(){
   const fas = document.getElementById('fClienteAsesor'); if(fas) fas.onchange = e=>{ filtroClienteAsesor=e.target.value; render(); };
   const fv = document.getElementById('fClienteValor'); if(fv) fv.onchange = e=>{ filtroClienteValor=e.target.value; render(); };
   const btnEx = document.getElementById('btnExportClientes'); if(btnEx) btnEx.onclick = () => {
-    const headers = ['Nombre / Razón social','Tipo doc','Documento','Dirección','Ciudad','Celular 1','Celular 2','Correo 1','Correo 2','Persona de contacto','Estado de contacto','Etiquetas','OBS','# Ventas','Comisión histórica US$','Comisión histórica S/'];
+    const headers = ['Nombre / Razón social','Tipo doc','Documento','Dirección','Ciudad','Celular 1','Celular 2','Correo 1','Correo 2','Persona de contacto','Estado de contacto','Etiquetas','OBS','# Ventas','Comisión histórica US$','Comisión histórica S/','Departamento','Provincia','Distrito','Canal preferido','Autoriza datos (Ley 29733)','Fecha autorización','Fecha de alta','Registrado por'];
     const { valorCliente } = valorHistoricoClientes();
     const rows = clientesFiltrados().map(c=>{
       const n = state.ventas.filter(v=>v.clienteId===c.id).length;
       const est = ESTADOS_CONTACTO.find(e=>e.id===(c.estadoContacto||'nuevo'));
       const tags = (c.etiquetas||[]).map(tid=>{ const t=ETIQUETAS_CLIENTE.find(x=>x.id===tid); return t?t.label:''; }).filter(Boolean).join(', ');
-      return [c.nombre, c.tipoDocumento||'DNI', c.documento||'', c.direccion||'', c.ciudad||'', c.celular1||c.telefono||'', c.celular2||'', c.email||'', c.email2||'', c.personaContacto||'', est?est.label:'', tags, c.datosAdicionales||'', n, ...(()=>{ const vs = state.ventas.filter(v=>v.clienteId===c.id && v.estadoVenta!=='anulada'); return [vs.filter(v=>v.moneda==='USD').reduce((s,v)=>s+(Number(v.comisionTotal)||0),0).toFixed(2), vs.filter(v=>v.moneda!=='USD').reduce((s,v)=>s+(Number(v.comisionTotal)||0),0).toFixed(2)]; })()];
+      return [c.nombre, c.tipoDocumento||'DNI', c.documento||'', c.direccion||'', c.ciudad||'', c.celular1||c.telefono||'', c.celular2||'', c.email||'', c.email2||'', c.personaContacto||'', est?est.label:'', tags, c.datosAdicionales||'', n, ...(()=>{ const vs = state.ventas.filter(v=>v.clienteId===c.id && v.estadoVenta!=='anulada'); return [vs.filter(v=>v.moneda==='USD').reduce((s,v)=>s+(Number(v.comisionTotal)||0),0).toFixed(2), vs.filter(v=>v.moneda!=='USD').reduce((s,v)=>s+(Number(v.comisionTotal)||0),0).toFixed(2)]; })(), ...extraColsCliente(c)];
     });
     exportExcel('clientes.xlsx', headers, rows);
   };
@@ -9843,6 +9912,8 @@ function leerFilasFlota(){
 }
 // Historial con valor anterior → nuevo: describe qué campos cambiaron al editar una venta o un cliente.
 const ETIQUETAS_CAMBIO = {
+  representanteLegal:'Representante legal', representanteCargo:'Cargo del representante', giro:'Giro del negocio', departamento:'Departamento', provincia:'Provincia', distrito:'Distrito', canalPreferido:'Canal preferido',
+  consentimientoDatos:'Autoriza uso de datos (Ley 29733)', consentimientoFecha:'Fecha de la autorización', consentimientoPor:'Autorización marcada por', consentimientoMedio:'Medio de la autorización', fechaAlta:'Fecha de alta', registradoPor:'Registrado por',
   clienteId:'Cliente', asesorId:'Asesor', aseguradora:'Aseguradora', numeroPoliza:'N° de póliza', tipoProducto:'Producto', tipoVenta:'Tipo de venta', canalVenta:'Canal de venta',
   moneda:'Moneda', primaBruta:'Prima total', primaNeta:'Prima neta', porcentajeComisionAseguradora:'% comisión aseguradora', modoComisionAseguradora:'Modo de comisión', comisionTotal:'Comisión FG',
   porcentajeFG:'% comisión FG', tipoComisionAsesor:'Tipo de comisión asesor', valorComisionAsesor:'Comisión asesor', estadoComision:'Pago al asesor', fechaPagoComision:'Fecha de pago de comisión',
@@ -9864,6 +9935,7 @@ function textoValorCambio(k, val){
   if(typeof val==='object') return '(modificado)';
   if(typeof val==='number') return String(Math.round(val*100)/100);
   if(/^\d{4}-\d{2}-\d{2}$/.test(String(val))) return fmtDate(val);
+  if(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(String(val))) return fmtFechaHora(val);
   const t = String(val); return t.length>60 ? t.slice(0,57)+'…' : t;
 }
 function describirCambios(antes, despues){
@@ -10271,10 +10343,15 @@ function modalEjecutiva(){
 
 function modalCliente(){
   const c = editing.id ? state.clientes.find(c=>c.id===editing.id) : { nombre:'', tipoDocumento:'DNI', documento:'', direccion:'', ciudad:'', celular1:'', celular2:'', email:'', email2:'', personaContacto:'', fechaNacimiento:'', estadoContacto:'nuevo', origenProspecto:'', proximoContactoFecha:'', asesorAsignado: esAsesorSesion()?sesionEfectiva().asesorId:'', etiquetas:[], datosAdicionales:'' };
+  const empresa = esClienteEmpresa(c);
+  const alta = editing.id ? altaCliente(c) : null;
+  const opt = (lista, sel) => lista.map(o=>`<option value="${escHTML(o.id)}" ${sel===o.id?'selected':''}>${escHTML(o.label)}</option>`).join('');
   return `<div class="modal-backdrop"><div class="modal">
     <h2>${editing.id?'Editar cliente':'Registrar cliente'}</h2>
     <p class="modal-hint">Datos del contratante / asegurado. Los datos de producto, póliza y vehículo se registran en Venta de Seguros.</p>
-    <div class="field"><label>Nombre / Razón social</label><input type="text" id="mNombre" style="width:100%;" value="${escHTML(c.nombre||'')}"></div>
+    ${editing.id ? `<p class="modal-hint" style="margin-top:-6px;">🗓 ${alta ? `Cliente registrado el ${fmtFechaHora(alta.fecha)}${alta.por ? ' por ' + escHTML(alta.por) : ''}${alta.aprox ? ' (según el historial de cambios)' : ''}.` : 'Fecha de alta: sin dato (cliente registrado antes de que el CRM la guardara).'}</p>` : ''}
+    <div id="mValidationError" style="display:none;color:var(--danger);font-size:13px;font-weight:600;margin:4px 0 10px;"></div>
+    <div class="field"><label>Nombre / Razón social *</label><input type="text" id="mNombre" style="width:100%;" value="${escHTML(c.nombre||'')}"></div>
     <div class="field-row">
       <div class="field" style="max-width:140px;"><label>Tipo de documento</label><select id="mTipoDocumento" style="width:100%;">
         <option value="DNI" ${(c.tipoDocumento||'DNI')==='DNI'?'selected':''}>DNI</option>
@@ -10283,6 +10360,14 @@ function modalCliente(){
       </select></div>
       <div class="field" style="flex:1;"><label>N° de documento *</label><input type="text" id="mDocumento" style="width:100%;" value="${escHTML(c.documento||'')}" placeholder="Obligatorio"></div>
     </div>
+    <div id="mBloqueEmpresa" style="${empresa?'':'display:none;'}">
+      <div class="field-row">
+        <div class="field"><label>Representante legal</label><input type="text" id="mRepresentanteLegal" style="width:100%;" value="${escHTML(c.representanteLegal||'')}"></div>
+        <div class="field"><label>Cargo</label><input type="text" id="mRepresentanteCargo" style="width:100%;" value="${escHTML(c.representanteCargo||'')}" placeholder="Ej. Gerente general"></div>
+      </div>
+      <div class="field"><label>Giro del negocio</label><input type="text" id="mGiro" style="width:100%;" value="${escHTML(c.giro||'')}" placeholder="Ej. transporte de carga"></div>
+    </div>
+    <div class="field" id="mBloqueNacimiento" style="${empresa?'display:none;':''}"><label>Fecha de nacimiento</label><input type="date" id="mFechaNacimiento" style="width:100%;" value="${escHTML(c.fechaNacimiento||'')}"></div>
     <div class="field-row">
       <div class="field"><label>Celular 1</label><input type="text" id="mCelular1" style="width:100%;" value="${escHTML(c.celular1||c.telefono||'')}"></div>
       <div class="field"><label>Celular 2</label><input type="text" id="mCelular2" style="width:100%;" value="${escHTML(c.celular2||'')}"></div>
@@ -10291,16 +10376,29 @@ function modalCliente(){
       <div class="field"><label>Correo 1</label><input type="text" id="mEmail" style="width:100%;" value="${escHTML(c.email||'')}"></div>
       <div class="field"><label>Correo 2</label><input type="text" id="mEmail2" style="width:100%;" value="${escHTML(c.email2||'')}"></div>
     </div>
+    <div class="field"><label>Canal preferido para contactarlo</label><select id="mCanalPreferido" style="width:100%;"><option value="">Sin indicar</option>${opt(CANALES_CONTACTO, c.canalPreferido||'')}</select></div>
+    <div class="field"><label>Persona de contacto</label><input type="text" id="mPersonaContacto" style="width:100%;" value="${escHTML(c.personaContacto||'')}" placeholder="Nombre y cargo del contacto (si no es el mismo cliente)"></div>
     <div class="field"><label>Dirección / domicilio</label><input type="text" id="mDireccion" style="width:100%;" value="${escHTML(c.direccion||'')}"></div>
-    <div class="field"><label>Ciudad</label><select id="mCiudad" style="width:100%;"><option value="">Seleccionar…</option>${CIUDADES_PERU.map(ciu=>`<option value="${ciu}" ${c.ciudad===ciu?'selected':''}>${ciu}</option>`).join('')}</select></div>
-    <div class="field"><label>Persona de contacto (si es empresa)</label><input type="text" id="mPersonaContacto" style="width:100%;" value="${escHTML(c.personaContacto||'')}" placeholder="Nombre y cargo del contacto"></div>
-    <div class="field"><label>Fecha de nacimiento</label><input type="date" id="mFechaNacimiento" style="width:100%;" value="${escHTML(c.fechaNacimiento||'')}"></div>
+    <div class="field-row">
+      <div class="field"><label>Departamento</label><select id="mDepartamento" style="width:100%;" data-inicial="${escHTML(c.departamento||'')}"><option value="">Seleccionar…</option>${Object.keys(UBIGEO_PERU).map(d=>`<option value="${escHTML(d)}" ${c.departamento===d?'selected':''}>${escHTML(d)}</option>`).join('')}</select></div>
+      <div class="field"><label>Provincia</label><select id="mProvincia" style="width:100%;" data-inicial="${escHTML(c.provincia||'')}"><option value="">—</option></select></div>
+      <div class="field"><label>Distrito</label><select id="mDistrito" style="width:100%;" data-inicial="${escHTML(c.distrito||'')}"><option value="">—</option></select></div>
+    </div>
+    ${c.ciudad && !c.departamento ? `<p class="modal-hint" style="margin-top:-6px;">Ciudad registrada antes: <b>${escHTML(c.ciudad)}</b>. Se mantiene si no eliges un departamento.</p>` : ''}
 
     <div class="divider"></div>
-    <div class="panel-title" style="margin-top:0;">Seguimiento de venta</div>
-    <div class="field"><label>Estado de contacto</label><select id="mEstadoContacto" style="width:100%;">${ESTADOS_CONTACTO.map(e=>`<option value="${escHTML(e.id)}" ${(c.estadoContacto||'nuevo')===e.id?'selected':''}>${e.label}</option>`).join('')}</select></div>
-    <div class="field"><label>Origen del prospecto</label><select id="mOrigenProspecto" style="width:100%;">${ORIGENES_PROSPECTO.map(o=>`<option value="${o.id}" ${(c.origenProspecto||'')===o.id?'selected':''}>${o.label}</option>`).join('')}</select></div>
-    <div class="field"><label>Próximo contacto (opcional)</label><input type="date" id="mProximoContacto" style="width:100%;" value="${escHTML(c.proximoContactoFecha||'')}"></div>
+    <div class="panel-title" style="margin-top:0;">Protección de datos personales (Ley 29733)</div>
+    <label style="display:flex;align-items:flex-start;gap:8px;font-weight:400;font-size:13px;line-height:1.4;"><input type="checkbox" id="mConsentimiento" style="margin-top:3px;" ${c.consentimientoDatos?'checked':''}> <span>${TEXTO_CONSENTIMIENTO_29733}</span></label>
+    <div class="field" id="mConsentimientoMedioBox" style="margin-top:8px;${c.consentimientoDatos?'':'display:none;'}"><label>¿Cómo dio su autorización?</label><select id="mConsentimientoMedio" style="width:100%;"><option value="">Sin indicar</option>${opt(MEDIOS_CONSENTIMIENTO, c.consentimientoMedio||'')}</select></div>
+    ${c.consentimientoFecha ? `<p class="modal-hint">${c.consentimientoDatos ? 'Autorización registrada' : 'Autorización retirada'} el ${fmtFechaHora(c.consentimientoFecha)}${c.consentimientoPor ? ' por ' + escHTML(c.consentimientoPor) : ''}.</p>` : ''}
+
+    <div class="divider"></div>
+    <details id="mSeguimientoBox" style="margin-bottom:12px;" ${editing.id?'open':''}>
+      <summary class="panel-title" style="margin-top:0;cursor:pointer;">Seguimiento de venta</summary>
+      <div class="field"><label>Estado de contacto</label><select id="mEstadoContacto" style="width:100%;">${ESTADOS_CONTACTO.map(e=>`<option value="${escHTML(e.id)}" ${(c.estadoContacto||'nuevo')===e.id?'selected':''}>${e.label}</option>`).join('')}</select></div>
+      <div class="field"><label>Origen del prospecto</label><select id="mOrigenProspecto" style="width:100%;">${ORIGENES_PROSPECTO.map(o=>`<option value="${o.id}" ${(c.origenProspecto||'')===o.id?'selected':''}>${o.label}</option>`).join('')}</select></div>
+      <div class="field"><label>Próximo contacto (opcional)</label><input type="date" id="mProximoContacto" style="width:100%;" value="${escHTML(c.proximoContactoFecha||'')}"></div>
+    </details>
     ${esAsesorSesion() ? '' : `<div class="field"><label>Asesor asignado (dueño de esta cartera)</label><select id="mAsesorAsignado" style="width:100%;"><option value="">Tu cartera (Administrador)</option>${state.asesores.map(a=>`<option value="${escHTML(a.id)}" ${(c.asesorAsignado||'')===a.id?'selected':''}>${a.nombre}</option>`).join('')}</select></div>`}
     <div class="field"><label>Etiquetas</label><div style="display:flex;gap:10px;flex-wrap:wrap;">${ETIQUETAS_CLIENTE.map(t=>`<label style="display:flex;align-items:center;gap:5px;font-weight:400;font-size:13px;"><input type="checkbox" class="mEtiqueta" value="${t.id}" ${(c.etiquetas||[]).includes(t.id)?'checked':''}> ${t.label}</label>`).join('')}</div></div>
     <div class="field"><label>Observaciones (OBS)</label><textarea id="mDatosAdicionales" style="width:100%;min-height:60px;" placeholder="Cualquier otra información relevante del cliente">${escHTML(c.datosAdicionales)}</textarea></div>
@@ -10351,6 +10449,35 @@ function leerBorradorVenta(){
   }catch(e){ return null; }
 }
 function borrarBorradorVenta(){ try{ localStorage.removeItem(claveBorradorVenta()); }catch(e){} }
+
+// Ficha de cliente: persona o empresa, departamento > provincia > distrito, autorización de datos y avisos junto al campo
+function wireFichaCliente(){
+  const selTipo = document.getElementById('mTipoDocumento');
+  const bEmp = document.getElementById('mBloqueEmpresa'), bNac = document.getElementById('mBloqueNacimiento');
+  if(selTipo && bEmp && bNac) selTipo.addEventListener('change', ()=>{
+    const emp = selTipo.value==='RUC';
+    bEmp.style.display = emp ? '' : 'none';
+    bNac.style.display = emp ? 'none' : '';
+  });
+  const sDep = document.getElementById('mDepartamento'), sProv = document.getElementById('mProvincia'), sDist = document.getElementById('mDistrito');
+  const llenar = (sel, lista, valor) => {
+    sel.innerHTML = `<option value="">${lista.length ? 'Seleccionar…' : '—'}</option>` + lista.map(x=>`<option value="${escHTML(x)}">${escHTML(x)}</option>`).join('');
+    sel.value = lista.includes(valor) ? valor : '';
+    sel.disabled = !lista.length;
+  };
+  const pintarProvincias = (valor) => { const p = UBIGEO_PERU[sDep.value] || {}; llenar(sProv, Object.keys(p), valor); };
+  const pintarDistritos = (valor) => { const p = UBIGEO_PERU[sDep.value] || {}; const d = p[sProv.value]; llenar(sDist, d ? d.split('|') : [], valor); };
+  if(sDep && sProv && sDist){
+    pintarProvincias(sProv.dataset.inicial || ''); pintarDistritos(sDist.dataset.inicial || '');
+    sDep.addEventListener('change', ()=>{ pintarProvincias(''); pintarDistritos(''); });
+    sProv.addEventListener('change', ()=> pintarDistritos(''));
+  }
+  const chk = document.getElementById('mConsentimiento'), medio = document.getElementById('mConsentimientoMedioBox');
+  if(chk && medio) chk.addEventListener('change', ()=>{ medio.style.display = chk.checked ? '' : 'none'; });
+  document.querySelectorAll('.modal input, .modal select, .modal textarea').forEach(el=>{
+    if(el.id) el.addEventListener('input', ()=> limpiarErrorCampo(el.id));
+  });
+}
 function wireModal(){
   let cronogramaActual = [];
   const cancel = document.getElementById('mCancel'); if(cancel) cancel.onclick = closeModal;
@@ -10360,7 +10487,9 @@ function wireModal(){
     const d = normDocumento(inpDoc.value);
     if(/^\d{11}$/.test(d)) selTipoDoc.value = 'RUC';
     else if(/^\d{8}$/.test(d)) selTipoDoc.value = 'DNI';
+    if(editing && editing.type==='cliente') selTipoDoc.dispatchEvent(new Event('change'));
   });
+  if(editing && editing.type==='cliente') wireFichaCliente();
   const del = document.getElementById('mDelete'); if(del) del.onclick = () => {
     if(esEjecutivaSesion()){ alert('Tu perfil no puede eliminar registros. Pídeselo al administrador.'); return; }
     const etiquetas = { venta:'esta venta', asesor:'este asesor', ejecutiva:'el acceso de esta ejecutiva', cliente:'este cliente (y perderás su historial de contacto)' };
@@ -10783,6 +10912,7 @@ function wireModal(){
           const asesorVenta = esAsesorSesion() ? sesionEfectiva().asesorId : ((document.getElementById('mAsesor')||{}).value || '');
           const cli = { id: uid(), nombre, tipoDocumento, documento, direccion, ciudad:'', celular1, celular2:'', email, email2:'', personaContacto:'', fechaNacimiento:'',
             estadoContacto:'cliente', origenProspecto:'', proximoContactoFecha:'', asesorAsignado: asesorVenta, etiquetas:[], datosAdicionales:'' };
+          marcarAltaCliente(cli, ia ? 'venta (datos del PDF)' : 'venta');
           state.clientes.push(cli);
           registrarAuditoria('crear', 'cliente', cli.id, `Cliente: ${cli.nombre} (creado desde el formulario de venta${ia ? ', con datos leídos del PDF' : ''})`);
           if(editing) delete editing.clienteIA;
@@ -11405,21 +11535,40 @@ function wireModal(){
       registrarAuditoria(editing.id?'editar':'crear', 'ejecutiva', editing.id||data.id, `Ejecutiva: ${data.nombre} · descarga Excel siniestros: ${data.descargaSiniestros?'sí':'no'} · editar en Excel: ${data.excelEditable?'sí':'no'}`);
     }
     if(editing.type==='cliente'){
-      const data = { nombre: document.getElementById('mNombre').value.trim(), tipoDocumento: document.getElementById('mTipoDocumento').value, documento: document.getElementById('mDocumento').value.trim(), direccion: document.getElementById('mDireccion').value.trim(), ciudad: document.getElementById('mCiudad').value, celular1: document.getElementById('mCelular1').value.trim(), celular2: document.getElementById('mCelular2').value.trim(), email: document.getElementById('mEmail').value.trim(), email2: document.getElementById('mEmail2').value.trim(), personaContacto: document.getElementById('mPersonaContacto').value.trim(),
-        fechaNacimiento: document.getElementById('mFechaNacimiento').value,
-        estadoContacto: document.getElementById('mEstadoContacto').value,
-        origenProspecto: document.getElementById('mOrigenProspecto').value,
-        proximoContactoFecha: document.getElementById('mProximoContacto').value,
+      limpiarErroresCampo();
+      const val = id => { const el = document.getElementById(id); return el ? el.value : ''; };
+      const cliAntes = editing.id ? state.clientes.find(c=>c.id===editing.id) : null;
+      const dep = val('mDepartamento'), prov = val('mProvincia'), dist = val('mDistrito');
+      const data = { nombre: val('mNombre').trim(), tipoDocumento: val('mTipoDocumento'), documento: val('mDocumento').trim(), direccion: val('mDireccion').trim(),
+        ciudad: dep ? ciudadDesdeUbigeo(dep, prov, dist) : (cliAntes ? (cliAntes.ciudad||'') : ''),
+        celular1: val('mCelular1').trim(), celular2: val('mCelular2').trim(), email: val('mEmail').trim(), email2: val('mEmail2').trim(), personaContacto: val('mPersonaContacto').trim(),
+        fechaNacimiento: val('mFechaNacimiento'),
+        estadoContacto: val('mEstadoContacto'),
+        origenProspecto: val('mOrigenProspecto'),
+        proximoContactoFecha: val('mProximoContacto'),
         asesorAsignado: esAsesorSesion() ? sesionEfectiva().asesorId : (document.getElementById('mAsesorAsignado')?document.getElementById('mAsesorAsignado').value:''),
         etiquetas: Array.from(document.querySelectorAll('.mEtiqueta:checked')).map(el=>el.value),
-        datosAdicionales: document.getElementById('mDatosAdicionales').value.trim(),
+        datosAdicionales: val('mDatosAdicionales').trim(),
+        // campos nuevos de la ficha (solo se guardan si tienen dato; ver más abajo)
+        representanteLegal: val('mRepresentanteLegal').trim(), representanteCargo: val('mRepresentanteCargo').trim(), giro: val('mGiro').trim(),
+        departamento: dep, provincia: prov, distrito: dist, canalPreferido: val('mCanalPreferido'),
       };
-      if(!data.nombre){ alert('Escribe el nombre del cliente.'); return; }
+      // Autorización de datos (Ley 29733): la fecha y quién la marcó se guardan solo cuando cambia
+      const autoriza = !!(document.getElementById('mConsentimiento')||{}).checked;
+      if(autoriza !== !!(cliAntes && cliAntes.consentimientoDatos)){
+        data.consentimientoDatos = autoriza; data.consentimientoFecha = new Date().toISOString(); data.consentimientoPor = autorSesionReal();
+      }
+      data.consentimientoMedio = autoriza ? val('mConsentimientoMedio') : (cliAntes ? (cliAntes.consentimientoMedio||'') : '');
+      // Para no ensuciar fichas antiguas: un campo nuevo vacío no se agrega si el cliente no lo tenía
+      ['representanteLegal','representanteCargo','giro','departamento','provincia','distrito','canalPreferido','consentimientoMedio','consentimientoDatos'].forEach(k=>{
+        if((data[k]==='' || data[k]===false) && !(cliAntes && k in cliAntes)) delete data[k];
+      });
+      if(!data.nombre){ errorCampo('mNombre', 'Escribe el nombre o la razón social del cliente.'); return; }
       // ---- Correo y celular con formato válido ----
       const CORREO_OK = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-      for(const [campo, etiqueta] of [['email','Correo 1'],['email2','Correo 2']]){
+      for(const [campo, etiqueta, idCampo] of [['email','Correo 1','mEmail'],['email2','Correo 2','mEmail2']]){
         data[campo] = (data[campo]||'').replace(/\s+/g,'').toLowerCase();
-        if(data[campo] && !CORREO_OK.test(data[campo])){ alert(`El ${etiqueta} "${data[campo]}" no tiene un formato válido (ejemplo: nombre@empresa.com). Corrígelo o déjalo vacío.`); return; }
+        if(data[campo] && !CORREO_OK.test(data[campo])){ errorCampo(idCampo, `El ${etiqueta} "${data[campo]}" no tiene un formato válido (ejemplo: nombre@empresa.com). Corrígelo o déjalo vacío.`); return; }
       }
       const celularesRaros = [];
       ['celular1','celular2'].forEach(campo=>{
@@ -11433,15 +11582,16 @@ function wireModal(){
       // ---- Documento obligatorio, con formato válido y único ----
       data.documento = normDocumento(data.documento);
       const errDoc = validarDocumento(data.tipoDocumento, data.documento);
-      if(errDoc){ alert(errDoc); return; }
+      if(errDoc){ errorCampo('mDocumento', errDoc); return; }
       const mismoDoc = state.clientes.find(c=> c.id!==editing.id && normDocumento(c.documento)===data.documento);
-      if(mismoDoc){ alert(`Ya existe un cliente con el ${data.tipoDocumento} ${data.documento}:\n\n• ${mismoDoc.nombre}\n\nNo se puede registrar dos veces el mismo documento. Busca a ese cliente en "Gestión de Clientes" y usa su ficha.`); return; }
+      if(mismoDoc){ errorCampo('mDocumento', `Ya existe un cliente con el ${data.tipoDocumento} ${data.documento}: ${mismoDoc.nombre}. No se puede registrar dos veces el mismo documento: busca a ese cliente en "Gestión de Clientes" y usa su ficha.`); return; }
       const duplicados = buscarClientesDuplicados(data.nombre, data.documento, editing.id);
       if(duplicados.length && !editing.duplicadoConfirmado){
         const lista = duplicados.slice(0,5).map(c=>`• ${c.nombre}${c.documento?' — '+c.documento:''}`).join('\n');
         if(!confirm(`Ya existe${duplicados.length>1?'n':''} ${duplicados.length} cliente(s) con el mismo documento o un nombre muy parecido:\n\n${lista}\n\n¿Seguro que quieres guardar esto como un cliente nuevo/distinto?`)) return;
         editing.duplicadoConfirmado = true;
       }
+      if(!editing.id) marcarAltaCliente(data, 'ficha de cliente');
       let cambiosCliente = '';
       if(editing.id){ const cliExistente = state.clientes.find(c=>c.id===editing.id); cambiosCliente = describirCambios(cliExistente, data); Object.assign(cliExistente, data); }
       else{ data.id = uid(); state.clientes.push(data); }
