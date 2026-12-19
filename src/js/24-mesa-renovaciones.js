@@ -23,3 +23,29 @@ function mesaTasaRenovacion(){
   const ren = base.filter(x=> x.estado==='renovado').length, no = base.filter(x=> x.estado==='no_renueva').length;
   return { base: base.length, ren, no, pend: base.length - ren - no, pct: base.length ? Math.round(ren / base.length * 100) : null };
 }
+// Cuadro «Renovaciones gestionadas» (Venta de Seguros): pólizas que vencen en el periodo, cuántas se gestionaron y cuántas se renovaron.
+// Gestionada = tiene un estado de renovación (avisado, pedida, propuesta, confirmó, renovado o no renueva), una nota en la bitácora
+// de renovaciones o una póliza nueva que la renueva. Solo lee los datos: no cambia nada.
+function resumenRenovacionesGestionadas(filtro){
+  const hoy = todayISO(), mes = hoy.slice(0,7), anio = hoy.slice(0,4);
+  const conGestion = new Set((Array.isArray(state.gestiones) ? state.gestiones : []).filter(g=> g.ventaId && g.area==='Renovaciones' && g.estado!=='anulado').map(g=> g.ventaId));
+  const vacio = () => ({ vencen:0, gestionadas:0, renovadas:0, noRenuevan:0, sinGestionar:[] });
+  const res = { mes: vacio(), anio: vacio() };
+  misVentas(state.ventas).filter(v=> ventaSeguroActiva(v) && !esEndoso(v) && (v.vigenciaFin||'').slice(0,4)===anio && (!filtro || filtro(v))).forEach(v=>{
+    const { estado } = cierreRenovacion(v);
+    const gestionada = !!estado || (v.renovLog||[]).length>0 || conGestion.has(v.id);
+    const periodos = v.vigenciaFin.slice(0,7)===mes ? [res.anio, res.mes] : [res.anio];
+    periodos.forEach(p=>{
+      p.vencen++;
+      if(gestionada) p.gestionadas++; else p.sinGestionar.push(v);
+      if(estado==='renovado') p.renovadas++;
+      if(estado==='no_renueva') p.noRenuevan++;
+    });
+  });
+  [res.mes, res.anio].forEach(p=>{
+    p.pct = p.vencen ? Math.round(p.renovadas / p.vencen * 100) : null;
+    p.pctGestion = p.vencen ? Math.round(p.gestionadas / p.vencen * 100) : null;
+    p.sinGestionar.sort((a,b)=> (a.vigenciaFin||'').localeCompare(b.vigenciaFin||''));
+  });
+  return res;
+}
