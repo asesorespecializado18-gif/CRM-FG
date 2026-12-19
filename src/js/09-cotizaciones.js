@@ -175,6 +175,7 @@ window.addEventListener('storage', e => { if(e.key==='efc_hist' && (tab==='cotiz
 
 function wireVentas(){
   document.querySelectorAll('[data-calcular-comision]').forEach(b=> b.onclick = () => { editing = {type:'venta', id: b.dataset.calcularComision, calculoComision:true}; render(); });
+  const lnkMesaRenov = document.getElementById('lnkIrMesaRenov'); if(lnkMesaRenov) lnkMesaRenov.onclick = (e) => { e.preventDefault(); tab = 'mesa_renovaciones'; render(); };
   const lnkAnuladas = document.getElementById('lnkVerAnuladas'); if(lnkAnuladas) lnkAnuladas.onclick = (e) => { e.preventDefault(); tab = 'cartera_recuperacion'; render(); };
   document.querySelectorAll('[data-submodulo]').forEach(b=> b.onclick = () => { tab = b.dataset.submodulo; render(); });
   const btnEx = document.getElementById('btnExportVentas'); if(btnEx) btnEx.onclick = () => {

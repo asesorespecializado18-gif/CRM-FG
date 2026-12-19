@@ -90,6 +90,36 @@ function bloqueResumenOperativo(titulo, res, soloPEN, ventasMesActual, ventasMes
     </div>` : ''}
   </div>`;
 }
+// Cuadro «Renovaciones gestionadas y renovadas» (debajo del resumen de la bitácora)
+function bloqueRenovacionesGestionadas(bit){
+  const res = resumenRenovacionesGestionadas(v=> ventaPerteneceABitacora(v, bit));
+  const hoy = todayISO();
+  const nombreMes = MESES[Number(hoy.slice(5,7))-1] || '';
+  const tarjeta = (titulo, p, color) => `<div class="card stat-card" style="background:${color};color:#fff;padding:16px;">
+      <div class="label" style="color:rgba(255,255,255,0.85);">${titulo}</div>
+      <div style="display:flex;gap:18px;align-items:flex-end;flex-wrap:wrap;margin-top:6px;">
+        <div><div class="value num" style="color:#fff;">${p.gestionadas}</div><div class="hint" style="color:rgba(255,255,255,0.85);">gestionadas</div></div>
+        <div><div class="value num" style="color:#fff;">${p.renovadas}</div><div class="hint" style="color:rgba(255,255,255,0.85);">renovadas</div></div>
+        <div><div class="value num" style="color:#fff;">${p.pct===null?'—':p.pct+'%'}</div><div class="hint" style="color:rgba(255,255,255,0.85);">de renovación</div></div>
+      </div>
+      <div class="hint" style="color:rgba(255,255,255,0.85);margin-top:8px;">Vencen: ${p.vencen} · Sin gestionar: ${p.sinGestionar.length} · No renuevan: ${p.noRenuevan}</div>
+    </div>`;
+  const sinGes = res.mes.sinGestionar;
+  return `<div class="card" style="margin-bottom:16px;" id="cuadroRenovGestionadas">
+    <div class="panel-title" style="margin-top:0;text-align:center;">Renovaciones gestionadas y renovadas</div>
+    <div class="grid" style="grid-template-columns:1fr 1fr;gap:16px;">
+      ${tarjeta(`Este mes (${nombreMes})`, res.mes, '#5B4B7A')}
+      ${tarjeta(`Acumulado ${hoy.slice(0,4)}`, res.anio, '#2F6F73')}
+    </div>
+    <div class="hint" style="margin-top:8px;">Cuenta las pólizas que vencen en el periodo. «Gestionada» = ya tiene un estado de renovación (avisado, pedida a la aseguradora, propuesta, confirmó, renovado o no renueva), una nota de renovación o una póliza nueva que la renueva. % de renovación = renovadas ÷ pólizas que vencen.</div>
+    ${sinGes.length ? `<details style="margin-top:10px;"><summary style="cursor:pointer;font-size:13px;font-weight:600;">⚠ ${sinGes.length} póliza(s) que vencen este mes sin gestionar</summary>
+      <div class="card" style="padding:0;margin-top:8px;"><table><thead><tr><th>Folio</th><th>Cliente</th><th>Producto</th><th>Aseguradora</th><th>Vence</th></tr></thead><tbody>
+        ${sinGes.map(v=>{ const c = state.clientes.find(x=>x.id===v.clienteId); return `<tr><td>${folioV(v.folio)}</td><td>${escHTML(c?c.nombre:'—')}</td><td>${prodLabel(v.tipoProducto)}</td><td>${escHTML(v.aseguradora||'—')}</td><td>${fmtDate(v.vigenciaFin)}</td></tr>`; }).join('')}
+      </tbody></table></div>
+    </details>` : ''}
+    <div style="margin-top:10px;text-align:right;"><a href="#" id="lnkIrMesaRenov" style="font-size:12.5px;">Gestionar en la Mesa de renovaciones →</a></div>
+  </div>`;
+}
 function viewVentas(){
   const rowsFiltradas = filteredVentas();
   const bit = bitacoraDeTab();
@@ -133,6 +163,7 @@ function viewVentas(){
     </div>` : ''}
     <input type="file" id="inputCargaMasivaVentas" accept=".xlsx,.xls" style="display:none;">
     ${bloqueResumenOperativo(`Resumen de esta bitácora — ${tit.h1}`, resOperativoBitacora, soloPEN, ventasMesActual, ventasMesAnterior, resAnualBitacora)}
+    ${bit!=='asesorias' ? bloqueRenovacionesGestionadas(bit) : ''}
     <div class="toolbar">
       <input type="text" id="fVTexto" placeholder="Buscar por folio o cliente" value="${filtroVTexto}" style="min-width:220px;">
       <select id="fVProducto"><option value="todos">Todos los productos</option>${productosDeEstaBitacora.map(r=>`<option value="${r.id}" ${filtroVProducto===r.id?'selected':''}>${r.label}</option>`).join('')}</select>
