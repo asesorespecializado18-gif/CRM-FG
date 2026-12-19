@@ -9651,14 +9651,14 @@ function prefillDesdeLecturaIA(d){
          || (d.contratanteNombre && state.clientes.find(c=> norm(c.nombre)===norm(d.contratanteNombre)))
          // mismo nombre en otro orden (las pólizas ponen nombres y luego apellidos; el CRM suele tener apellidos primero)
          || (d.contratanteNombre && state.clientes.find(c=> norm(c.nombre).split(' ').sort().join(' ')===norm(d.contratanteNombre).split(' ').sort().join(' ')));
-  let clienteNuevo = false;
+  // Cliente que no está en el CRM: NO se crea solo. Se propone en la ficha "Nuevo cliente" del formulario
+  // para que lo revisen y lo guarden con las validaciones de siempre (si cancelan la venta, no queda nada creado).
+  let clientePropuesto = null;
   if(!cli && d.contratanteNombre){
-    cli = { id: uid(), nombre: d.contratanteNombre.trim(), tipoDocumento: d.contratanteTipoDocumento || (doc.length===11?'RUC':'DNI'), documento: doc,
-      direccion: d.contratanteDireccion||'', ciudad:'', email: d.contratanteEmail||'', email2:'', celular1: d.contratanteCelular||'', celular2:'',
-      fechaNacimiento:'', personaContacto:'', datosAdicionales:'', estadoContacto:'cliente', etiquetas:[] };
-    state.clientes.push(cli);
-    registrarAuditoria('crear', 'cliente', cli.id, `Cliente creado desde la lectura de póliza: ${cli.nombre}`);
-    clienteNuevo = true;
+    const tipoIA = d.contratanteTipoDocumento==='PASAPORTE' ? 'CE' : d.contratanteTipoDocumento;
+    const docCrudo = normDocumento(d.contratanteDocumento);
+    clientePropuesto = { nombre: d.contratanteNombre.trim(), tipoDocumento: tipoIA || (doc.length===11 ? 'RUC' : 'DNI'),
+      documento: (tipoIA==='CE') ? docCrudo : doc, direccion: (d.contratanteDireccion||'').trim(), celular: (d.contratanteCelular||'').trim(), email: (d.contratanteEmail||'').trim() };
   } else if(cli){
     // completa solo los datos de contacto que falten
     if(!cli.documento && doc) cli.documento = doc;
@@ -9675,7 +9675,7 @@ function prefillDesdeLecturaIA(d){
     vigenciaFin: fechaISOValida(d.vigenciaFin) || addYears(fechaISOValida(d.vigenciaInicio) || todayISO(), 1),
   }, camposPolizaIA(d));
   save(); // guarda el cliente nuevo y las listas de aseguradoras, marcas y modelos que se hayan agregado
-  return { prefill: p, cliente: cli, clienteNuevo, previa };
+  return { prefill: p, cliente: cli, clientePropuesto, previa };
 }
 const normTextoIA = s => String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
 // La póliza (no un endoso) con ese número; si hay varias, la de vigencia más reciente.
@@ -9793,10 +9793,10 @@ async function registrarVentaDesdePDF(file, boton, base){
     }
     const r = prefillDesdeLecturaIA(lectura.datos);
     const avisos = [];
-    if(r.clienteNuevo) avisos.push(`Se creó el cliente "${r.cliente.nombre}".`);
+    if(r.clientePropuesto) avisos.push(`El cliente "${r.clientePropuesto.nombre}" no está en el CRM: revisa sus datos en "Nuevo cliente" (pestaña Datos personales) y guárdalo.`);
     if(r.previa) avisos.push(`Ya existe la póliza ${r.prefill.numeroPoliza} (${folioV(r.previa.folio)}); se marcó como renovación.`);
-    if(!r.cliente) avisos.push('No se encontró el nombre del contratante; elige el cliente a mano.');
-    editing = { type:'venta', id:null, prefill: r.prefill, pdfLeido: lectura.archivo, avisoIA: avisos.join(' ') };
+    if(!r.cliente && !r.clientePropuesto) avisos.push('No se encontró el nombre del contratante; elige el cliente a mano.');
+    editing = { type:'venta', id:null, prefill: r.prefill, pdfLeido: lectura.archivo, avisoIA: avisos.join(' '), clienteIA: r.clientePropuesto || undefined };
     render();
   } finally {
     if(boton && document.body.contains(boton)){ boton.disabled = false; boton.textContent = textoBoton; }
@@ -9932,7 +9932,8 @@ function modalVenta(){
       <div id="mClienteResultados" style="display:none;position:absolute;z-index:9999;top:100%;left:0;right:0;background:var(--surface);border:1px solid var(--border);border-radius:8px;max-height:220px;overflow-y:auto;box-shadow:0 4px 14px rgba(0,0,0,0.12);"></div>
     </div>
     <div id="mClienteNuevoBox" style="display:none;background:var(--primary-soft, #E7F0EC);border:1px solid var(--primary);border-radius:8px;padding:10px 14px;margin:6px 0 10px;"></div>
-    <div class="hint">¿Es un cliente nuevo? <a href="#" id="mCrearClienteLink">+ Crear cliente aquí</a> sin salir de la venta. El resto de sus datos (dirección, correo 2, etc.) se completa después en su ficha de Clientes.</div>
+    <div class="hint">¿Es un cliente nuevo? <a href="#" id="mCrearClienteLink">+ Crear cliente aquí</a> sin salir de la venta. El resto de sus datos (correo 2, ciudad, etc.) se completa después en su ficha de Clientes.</div>
+    ${(!editing.id && !esAsesoriaModal && !editing.pdfLeido) ? `<div style="margin:6px 0 10px;"><button type="button" class="btn btn-ghost btn-sm" id="mLeerPDFIACliente" title="La IA lee el PDF de la póliza y llena el cliente y la póliza. Si el cliente es nuevo, te muestra su ficha para revisarla.">🤖 Llenar cliente y póliza con el PDF</button> <span class="hint">Opcional: también puedes llenar todo a mano.</span></div>` : ''}
     <div class="field-row" style="align-items:flex-end;">
       <div class="field" style="flex:1;"><label>Asesor asignado (vacío = venta directa)</label><select id="mAsesor" style="width:100%;" ${esAsesorSesion()?'disabled':''}><option value="">Venta directa</option>${state.asesores.slice().sort((a,b)=>a.nombre.localeCompare(b.nombre,'es',{sensitivity:'base'})).map(a=>`<option value="${escHTML(a.id)}" ${(esAsesorSesion()?sesionEfectiva().asesorId:v.asesorId)===a.id ? 'selected' : ''}>${a.nombre}</option>`).join('')}</select></div>
       <div class="field" style="flex:0;">${esAsesorSesion() ? '' : `<button type="button" class="btn btn-ghost btn-sm" id="mNuevoAsesor" style="white-space:nowrap;">+ Nuevo asesor</button>`}</div>
@@ -10468,6 +10469,8 @@ function wireModal(){
       if(info) info.innerHTML = `📄 ${editing.pdfLeido.name} — se guardará al hacer clic en Guardar. <a href="#" id="mPolizaPDFQuitar">quitar</a>`;
       wireQuitarPDF();
     }
+    const btnLeerPDFIACliente = document.getElementById('mLeerPDFIACliente');
+    if(btnLeerPDFIACliente) btnLeerPDFIACliente.onclick = () => elegirPDFYRegistrar(btnLeerPDFIACliente, editing.base);
     const btnLeerPDFIA = document.getElementById('mLeerPDFIA');
     if(btnLeerPDFIA) btnLeerPDFIA.onclick = () => {
       const file = polizaPDFInput && polizaPDFInput.files[0];
@@ -10728,25 +10731,28 @@ function wireModal(){
       });
       // ---- Crear un cliente nuevo sin salir de la venta (no se pierde lo escrito) ----
       const cajaNuevo = document.getElementById('mClienteNuevoBox');
-      const abrirClienteNuevo = (texto) => {
+      const abrirClienteNuevo = (texto, datosIA) => {
         if(!cajaNuevo) return;
-        const t = String(texto||'').trim();
-        const soloDoc = /^[\d\s.\-]{8,12}$/.test(t);
-        const docIni = soloDoc ? normDocumento(t) : '';
-        const tipoIni = /^\d{11}$/.test(docIni) ? 'RUC' : 'DNI';
+        const ia = datosIA || null;
+        const t = String(ia ? ia.nombre : (texto||'')).trim();
+        const soloDoc = !ia && /^[\d\s.\-]{8,12}$/.test(t);
+        const docIni = ia ? normDocumento(ia.documento) : (soloDoc ? normDocumento(t) : '');
+        const tipoIni = (ia && ['DNI','RUC','CE'].includes(ia.tipoDocumento)) ? ia.tipoDocumento : (/^\d{11}$/.test(docIni) ? 'RUC' : 'DNI');
         cajaNuevo.innerHTML = `
           <div class="panel-title" style="margin-top:0;font-size:14px;">Nuevo cliente</div>
+          ${ia ? `<div class="hint" style="margin:0 0 8px;">🤖 Datos leídos del PDF de la póliza. Revísalos y corrige lo que haga falta antes de guardar.</div>` : ''}
           <div class="field"><label>Nombre / Razón social *</label><input type="text" id="mcnNombre" style="width:100%;" value="${escHTML(soloDoc ? '' : t)}"></div>
           <div class="field-row">
             <div class="field" style="max-width:150px;"><label>Tipo de documento</label><select id="mcnTipoDoc" style="width:100%;">
-              <option value="DNI" ${tipoIni==='DNI'?'selected':''}>DNI</option><option value="RUC" ${tipoIni==='RUC'?'selected':''}>RUC</option><option value="CE">Carnet de Extranjería</option>
+              <option value="DNI" ${tipoIni==='DNI'?'selected':''}>DNI</option><option value="RUC" ${tipoIni==='RUC'?'selected':''}>RUC</option><option value="CE" ${tipoIni==='CE'?'selected':''}>Carnet de Extranjería</option>
             </select></div>
             <div class="field" style="flex:1;"><label>N° de documento *</label><input type="text" id="mcnDocumento" style="width:100%;" value="${escHTML(docIni)}"></div>
           </div>
           <div class="field-row">
-            <div class="field"><label>Celular</label><input type="text" id="mcnCelular" style="width:100%;" placeholder="Ej. 987654321"></div>
-            <div class="field"><label>Correo</label><input type="text" id="mcnCorreo" style="width:100%;" placeholder="nombre@correo.com"></div>
+            <div class="field"><label>Celular</label><input type="text" id="mcnCelular" style="width:100%;" placeholder="Ej. 987654321" value="${escHTML(ia ? ia.celular : '')}"></div>
+            <div class="field"><label>Correo</label><input type="text" id="mcnCorreo" style="width:100%;" placeholder="nombre@correo.com" value="${escHTML(ia ? ia.email : '')}"></div>
           </div>
+          <div class="field"><label>Dirección</label><input type="text" id="mcnDireccion" style="width:100%;" placeholder="Opcional" value="${escHTML(ia ? ia.direccion : '')}"></div>
           <div id="mcnError" style="display:none;color:var(--danger);font-size:13px;font-weight:600;margin:4px 0 8px;"></div>
           <div style="display:flex;gap:8px;"><button type="button" class="btn btn-primary btn-sm" id="mcnGuardar">Guardar cliente y usarlo en esta venta</button><button type="button" class="btn btn-sm" id="mcnCancelar">Cancelar</button></div>`;
         cajaNuevo.style.display = '';
@@ -10760,6 +10766,7 @@ function wireModal(){
           const documento = normDocumento(inDoc.value);
           let celular1 = document.getElementById('mcnCelular').value.trim();
           const email = document.getElementById('mcnCorreo').value.replace(/\s+/g,'').toLowerCase();
+          const direccion = document.getElementById('mcnDireccion').value.trim();
           if(!nombre){ err('Escribe el nombre o la razón social del cliente.'); return; }
           const errDoc = validarDocumento(tipoDocumento, documento);
           if(errDoc){ err(errDoc); return; }
@@ -10774,10 +10781,11 @@ function wireModal(){
           const parecidos = buscarClientesDuplicados(nombre, documento, null);
           if(parecidos.length && !confirm(`Ya existe${parecidos.length>1?'n':''} ${parecidos.length} cliente(s) con un nombre muy parecido:\n\n${parecidos.slice(0,5).map(c=>`• ${c.nombre}${c.documento?' — '+c.documento:''}`).join('\n')}\n\n¿Seguro que es un cliente distinto?`)) return;
           const asesorVenta = esAsesorSesion() ? sesionEfectiva().asesorId : ((document.getElementById('mAsesor')||{}).value || '');
-          const cli = { id: uid(), nombre, tipoDocumento, documento, direccion:'', ciudad:'', celular1, celular2:'', email, email2:'', personaContacto:'', fechaNacimiento:'',
+          const cli = { id: uid(), nombre, tipoDocumento, documento, direccion, ciudad:'', celular1, celular2:'', email, email2:'', personaContacto:'', fechaNacimiento:'',
             estadoContacto:'cliente', origenProspecto:'', proximoContactoFecha:'', asesorAsignado: asesorVenta, etiquetas:[], datosAdicionales:'' };
           state.clientes.push(cli);
-          registrarAuditoria('crear', 'cliente', cli.id, `Cliente: ${cli.nombre} (creado desde el formulario de venta)`);
+          registrarAuditoria('crear', 'cliente', cli.id, `Cliente: ${cli.nombre} (creado desde el formulario de venta${ia ? ', con datos leídos del PDF' : ''})`);
+          if(editing) delete editing.clienteIA;
           save();
           clientesOrdenados.push(cli);
           clientesOrdenados.sort((a,b)=>a.nombre.localeCompare(b.nombre,'es',{sensitivity:'base'}));
@@ -10788,8 +10796,13 @@ function wireModal(){
           setTimeout(()=>{ if(cajaNuevo.textContent.includes('creado y elegido')) cajaNuevo.style.display = 'none'; }, 6000);
           if(typeof programarBorrador==='function') programarBorrador();
         };
-        document.getElementById(docIni ? 'mcnNombre' : (t ? 'mcnDocumento' : 'mcnNombre')).focus();
+        if(!ia) document.getElementById(docIni ? 'mcnNombre' : (t ? 'mcnDocumento' : 'mcnNombre')).focus();
       };
+      // Cliente leído del PDF que no está en el CRM: se muestra su ficha ya llenada para revisarla
+      if(editing.clienteIA && !clienteHidden.value){
+        clienteBuscarInput.value = editing.clienteIA.nombre || '';
+        abrirClienteNuevo('', editing.clienteIA);
+      }
       const linkCrear = document.getElementById('mCrearClienteLink');
       if(linkCrear) linkCrear.onclick = (e) => { e.preventDefault(); abrirClienteNuevo(clienteHidden.value ? '' : clienteBuscarInput.value); };
     }
@@ -11092,7 +11105,7 @@ function wireModal(){
           return { tipo: t, monto: (modalEl.querySelector(`.mBenefMonto[data-benef="${t}"]`)||{}).value||'', moneda: (modalEl.querySelector(`.mBenefMoneda[data-benef="${t}"]`)||{}).value||'PEN' };
         });
         const ctx = {};
-        ['type','productoFijo','preselectClienteId','preselectAsesorId','preselectAseguradora','base','extra','calculoComision','duplicarDesdeId','prefill','avisoIA'].forEach(k=>{ if(editing[k]!==undefined) ctx[k] = editing[k]; });
+        ['type','productoFijo','preselectClienteId','preselectAsesorId','preselectAseguradora','base','extra','calculoComision','duplicarDesdeId','prefill','avisoIA','clienteIA'].forEach(k=>{ if(editing[k]!==undefined) ctx[k] = editing[k]; });
         ctx.id = null;
         if(editing.pdfLeido) ctx.teniaPDF = editing.pdfLeido.name;
         return { ts: Date.now(), tab: (typeof state!=='undefined' && state.tab) || '', editing: ctx, valores, benef,
@@ -11275,7 +11288,7 @@ function wireModal(){
         Object.assign(data, { flota: true, vehiculos: vehs, vehPlaca: vehs[0].placa, vehMarca: vehs[0].marca, vehModelo: vehs[0].modelo, vehAnio: vehs[0].anio, vehSerie: vehs[0].serie, vehMotor: '', vehColor: '', vehAsientos: '', vehUso: vehs[0].uso,
           vehSumaAsegurada: Math.round(vehs.reduce((a,x)=>a+(x.suma||0),0)*100)/100 });
       } else if(ventaPrevFlota && ventaPrevFlota.flota){ data.flota = false; data.vehiculos = []; }
-      if(!data.clienteId){ irAPestanaModal('personales'); const elBuscar=document.getElementById('mClienteBuscar'); if(elBuscar) elBuscar.style.borderColor='var(--danger)'; mostrarErrorModal('Falta seleccionar el Cliente (pestaña "Datos personales").'); return; }
+      if(!data.clienteId){ irAPestanaModal('personales'); const elBuscar=document.getElementById('mClienteBuscar'); if(elBuscar) elBuscar.style.borderColor='var(--danger)'; const fichaAbierta = document.getElementById('mcnGuardar'); mostrarErrorModal(fichaAbierta ? 'Falta guardar el cliente nuevo: revisa sus datos y presiona "Guardar cliente y usarlo en esta venta" (pestaña "Datos personales").' : 'Falta seleccionar el Cliente (pestaña "Datos personales").'); return; }
       if(esSeguro(tipoProductoSel) && !data.aseguradora){ irAPestanaModal('poliza'); document.getElementById('mAseguradora').style.borderColor='var(--danger)'; mostrarErrorModal('Falta seleccionar la Aseguradora (pestaña "Datos de la póliza").'); return; }
       if(esSeguro(tipoProductoSel) && !data.primaBruta){
         if(editing.calculoComision){ irAPestanaModal('comisiones'); const el=document.getElementById('mPrimaBruta'); if(el) el.style.borderColor='var(--danger)'; mostrarErrorModal('Falta ingresar la Prima bruta (pestaña "Comisiones").'); return; }
