@@ -193,9 +193,8 @@
     <button class="nav-btn" data-tab="ventas_seguros"><span class="nav-icon">①</span>Venta de Seguros</button>
     <button class="nav-btn" data-tab="cotizaciones"><span class="nav-icon">🧮</span>Cotizaciones</button>
     <div class="nav-group-label">Postventa y Retención</div>
-    <button class="nav-btn" data-tab="polizas"><span class="nav-icon">📄</span>Vigencias y Renovaciones</button>
+    <button class="nav-btn" data-tab="polizas" style="justify-content:space-between;"><span style="display:flex;align-items:center;gap:10px;"><span class="nav-icon">🔁</span>Renovaciones</span><span id="badgeSeguimiento" class="pill pill-red" style="display:none;font-size:10.5px;padding:1px 7px;">0</span></button>
     <button class="nav-btn" data-tab="alto_valor"><span class="nav-icon">⭐</span>Clientes de alto valor</button>
-      <button class="nav-btn" data-tab="seguimiento" style="justify-content:space-between;"><span style="display:flex;align-items:center;gap:10px;"><span class="nav-icon">🔔</span>Seguimiento</span><span id="badgeSeguimiento" class="pill pill-red" style="display:none;font-size:10.5px;padding:1px 7px;">0</span></button>
     <button class="nav-btn" data-tab="cobranzas"><span class="nav-icon">💰</span>Cobranzas y mensajes</button>
     <button class="nav-btn" data-tab="cartera_recuperacion"><span class="nav-icon">♻</span>Recuperación de Cartera</button>
     <button class="nav-btn" data-tab="siniestros"><span class="nav-icon">⚠</span>Siniestros</button>
@@ -1885,7 +1884,7 @@ function renderDiferido(clave, antes, ms){
 // Menú ordenado: pantallas del mismo tema quedan bajo una sola opción del menú, con pestañas arriba.
 // Cada pantalla conserva su nombre interno (tab), así que los enlaces y atajos que ya existían siguen funcionando.
 const GRUPOS_PESTANAS = [
-  [['polizas','📄 Vigencias y renovaciones'], ['mesa_renovaciones','🔁 Mesa de renovaciones']],
+  [['polizas','📄 Vigencias'], ['mesa_renovaciones','🔁 Mesa de renovaciones'], ['seguimiento','🔔 Seguimiento y cotizaciones']], // todo lo de renovaciones en una sola opción del menú
   [['cobro_comisiones','④ Cobro de comisiones'], ['pago_comisiones','⑤ Pago a asesores']],
   [['cobranzas','💰 Cobranzas'], ['mensajes_grupo','📲 Mensajes por grupo']],
 ];
@@ -3485,9 +3484,10 @@ function bloqueResumenOperativo(titulo, res, soloPEN, ventasMesActual, ventasMes
     </div>` : ''}
   </div>`;
 }
-// Cuadro «Renovaciones gestionadas y renovadas» (debajo del resumen de la bitácora)
+// Cuadro «Renovaciones gestionadas y renovadas». Desde que las renovaciones están en una sola opción del menú,
+// el cuadro completo vive en la Mesa de renovaciones (todos los seguros); Venta de Seguros muestra solo una línea con enlace.
 function bloqueRenovacionesGestionadas(bit){
-  const res = resumenRenovacionesGestionadas(v=> ventaPerteneceABitacora(v, bit));
+  const res = resumenRenovacionesGestionadas(v=> bit==='todos' ? esSeguro(v.tipoProducto) : ventaPerteneceABitacora(v, bit));
   const hoy = todayISO();
   const nombreMes = MESES[Number(hoy.slice(5,7))-1] || '';
   const tarjeta = (titulo, p, color) => `<div class="card stat-card" style="background:${color};color:#fff;padding:16px;">
@@ -3526,7 +3526,15 @@ function bloqueRenovacionesGestionadas(bit){
     ${sig.sinGestionar.length ? `<details style="margin-top:10px;" id="detRenovMesSiguiente"><summary style="cursor:pointer;font-size:13px;font-weight:600;">📅 ${sig.sinGestionar.length} póliza(s) que vencen en ${nombreSig} sin gestionar</summary>
       ${tablaPendientes(sig.sinGestionar)}
     </details>` : ''}
-    <div style="margin-top:10px;text-align:right;"><a href="#" id="lnkIrMesaRenov" style="font-size:12.5px;">Gestionar en la Mesa de renovaciones →</a></div>
+  </div>`;
+}
+// Línea corta en Venta de Seguros: los números del mes de esta bitácora y el enlace a Renovaciones
+function lineaRenovacionesVentas(bit){
+  const m = resumenRenovacionesGestionadas(v=> ventaPerteneceABitacora(v, bit)).mes;
+  const nombreMes = MESES[Number(todayISO().slice(5,7))-1] || '';
+  return `<div class="card" style="margin-bottom:16px;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;" id="lineaRenovVentas">
+    <div style="font-size:13.5px;">🔁 <b>Renovaciones de ${nombreMes}:</b> ${m.vencen} vencen · ${m.gestionadas} gestionadas · ${m.renovadas} renovadas${m.pct===null?'':` (${m.pct}%)`}${m.sinGestionar.length?` · <span style="color:var(--danger);">${m.sinGestionar.length} sin gestionar</span>`:''}</div>
+    <a href="#" id="lnkIrMesaRenov" style="font-size:12.5px;">Ver el detalle en Renovaciones →</a>
   </div>`;
 }
 function viewVentas(){
@@ -3572,7 +3580,7 @@ function viewVentas(){
     </div>` : ''}
     <input type="file" id="inputCargaMasivaVentas" accept=".xlsx,.xls" style="display:none;">
     ${bloqueResumenOperativo(`Resumen de esta bitácora — ${tit.h1}`, resOperativoBitacora, soloPEN, ventasMesActual, ventasMesAnterior, resAnualBitacora)}
-    ${bit!=='asesorias' ? bloqueRenovacionesGestionadas(bit) : ''}
+    ${bit!=='asesorias' ? lineaRenovacionesVentas(bit) : ''}
     <div class="toolbar">
       <input type="text" id="fVTexto" placeholder="Buscar por folio o cliente" value="${filtroVTexto}" style="min-width:220px;">
       <select id="fVProducto"><option value="todos">Todos los productos</option>${productosDeEstaBitacora.map(r=>`<option value="${r.id}" ${filtroVProducto===r.id?'selected':''}>${r.label}</option>`).join('')}</select>
@@ -7499,27 +7507,9 @@ function viewSeguimiento(){
   const q = filtroSegBusqueda.trim().toLowerCase();
   const nombreCliente = s=> { const c = s.clienteId && state.clientes.find(x=>x.id===s.clienteId); return c ? c.nombre : (s.clienteNombre||'—'); };
   const coincide = txt => !q || String(txt||'').toLowerCase().includes(q);
-  const renovVisibles = renov.filter(r=>{ const c = state.clientes.find(x=>x.id===r.v.clienteId); return coincide((c?c.nombre:'')+' '+(r.v.numeroPoliza||'')+' '+prodLabel(r.v.tipoProducto)); });
   const segVisibles = segs.filter(s=> (filtroSegVista==='abiertos' ? s.estado==='abierto' : filtroSegVista==='atrasados' ? (s.estado==='abierto' && s.proximo && s.proximo<=hoy) : filtroSegVista==='cerrados' ? s.estado!=='abierto' : true) && coincide(nombreCliente(s)+' '+(s.detalle||'')+' '+prodLabel(s.producto)))
     .sort((a,b)=> (a.estado==='abierto'?0:1)-(b.estado==='abierto'?0:1) || (a.proximo||'9999').localeCompare(b.proximo||'9999'));
   const tarjeta = (titulo, valor, color, nota)=> `<div class="card stat-card" style="background:${color};color:#fff;padding:14px;"><div class="label" style="color:rgba(255,255,255,0.88);">${titulo}</div><div class="value num" style="color:#fff;">${valor}</div>${nota?`<div style="font-size:11.5px;color:rgba(255,255,255,0.85);">${nota}</div>`:''}</div>`;
-  const pillRenov = id=>{ const e = ESTADOS_RENOV.find(x=>x.id===id) || ESTADOS_RENOV[0]; return `<span class="pill ${e.clase}">${e.label}</span>`; };
-  const filaRenov = r=>{
-    const v = r.v, cli = state.clientes.find(c=>c.id===v.clienteId);
-    const tel = cli && (cli.celular1||cli.telefono);
-    const venc = r.dias<0 ? `<span class="pill pill-red">Venció hace ${-r.dias} d</span>` : r.dias<=7 ? `<span class="pill pill-red">${r.dias} d</span>` : r.dias<=15 ? `<span class="pill pill-gold">${r.dias} d</span>` : `<span class="pill pill-gray">${r.dias} d</span>`;
-    const msg = `Hola ${cli?cli.nombre:''}, le saluda Eduardo Flores de Alta Corredores. Su póliza de ${prodLabel(v.tipoProducto)} (${v.aseguradora||''}${v.numeroPoliza?' N° '+v.numeroPoliza:''}) ${r.dias<0?'venció':'vence'} el ${fmtDate(v.vigenciaFin)}. ¿Desea que procedamos con la renovación?`;
-    return `<tr>
-      <td>${cli?`<a href="#" data-ficha-cliente="${cli.id}" style="color:var(--primary);font-weight:600;">${cli.nombre}</a>`:'—'}<div class="hint">${folioV(v.folio)}${v.numeroPoliza?' · '+v.numeroPoliza:''}</div></td>
-      <td>${prodLabel(v.tipoProducto)}<div class="hint">${v.aseguradora||''}</div></td>
-      <td>${fmtDate(v.vigenciaFin)}<div>${venc}</div></td>
-      <td>${pillRenov(r.estado)}${r.renueva?`<div class="hint">Nueva: ${folioV(r.renueva.folio)}</div>`:''}${r.sinRespuesta?`<div><span class="pill pill-red" title="Se avisó y no hay respuesta">Sin respuesta hace ${r.diasDesdeAviso} d</span></div>`:''}${v.renov&&v.renov.nota?`<div class="hint" title="${(v.renov.nota||'').replace(/"/g,'&quot;')}">📝 ${(v.renov.nota||'').slice(0,40)}</div>`:''}</td>
-      <td style="white-space:nowrap;">
-        ${tel?`<a class="btn btn-sm" href="${linkWhatsApp(tel, msg)}" target="_blank" rel="noopener" data-renov-wa="${v.id}" title="Avisar por WhatsApp (queda marcado como avisado)">📲</a>`:''}
-        <select data-renov-estado="${v.id}" style="font-size:12px;">${ESTADOS_RENOV.map(e=>`<option value="${e.id}" ${((v.renov||{}).estado||'')===e.id?'selected':''}>${e.label}</option>`).join('')}</select>
-        <button class="btn btn-ghost btn-sm" data-renov-nota="${v.id}" title="Agregar nota">📝</button>
-      </td></tr>`;
-  };
   const filaSeg = s=>{
     const atras = s.estado==='abierto' && s.proximo && s.proximo<=hoy;
     const est = s.estado==='ganado' ? '<span class="pill pill-green">Ganada</span>' : s.estado==='perdido' ? `<span class="pill pill-red" title="${(s.motivo||'').replace(/"/g,'&quot;')}">Perdida</span>` : atras ? `<span class="pill pill-red">Seguimiento atrasado</span>` : '<span class="pill pill-gold">Abierta</span>';
@@ -7536,7 +7526,7 @@ function viewSeguimiento(){
     </tr>`;
   };
   return `
-    <div class="page-head"><div><h1>🔔 Seguimiento</h1><p>Renovaciones por confirmar y cotizaciones abiertas: que ningún cliente se quede sin respuesta.</p></div><button class="btn btn-primary" id="btnNuevoSeguimiento">+ Nueva cotización / pendiente</button></div>
+    <div class="page-head"><div><h1>🔔 Seguimiento y cotizaciones</h1><p>Cotizaciones enviadas y pendientes de clientes, con su próximo seguimiento. Arriba, el resumen de renovaciones por confirmar.</p></div><button class="btn btn-primary" id="btnNuevoSeguimiento">+ Nueva cotización / pendiente</button></div>
     <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-bottom:14px;">
       ${tarjeta('Vencidas sin confirmar', vencidasSinConfirmar.length, '#B8483A', 'Últimos 60 días')}
       ${tarjeta('Vencen en 15 días', proximas15.length, '#B8823D', 'Sin confirmar todavía')}
@@ -7545,10 +7535,9 @@ function viewSeguimiento(){
       ${tarjeta('Cotizaciones abiertas', cotAbiertas.length, '#1F4B41', [cotUSD?fmtUSD(cotUSD):'', cotPEN?fmtMoney(cotPEN):''].filter(Boolean).join(' · ') + (tasaCierre!=null?` · cierre ${tasaCierre}% (90 d)`:''))}
     </div>
     <div class="toolbar"><input type="text" id="segBuscar" placeholder="Buscar cliente, póliza o producto…" value="${filtroSegBusqueda.replace(/"/g,'&quot;')}" style="min-width:260px;"></div>
-    <div class="panel-title">Renovaciones (${renovVisibles.length}) <span class="hint" style="font-weight:400;">— pólizas del CRM que vencen en 45 días o vencieron hace menos de 60 días</span></div>
-    <div class="card" style="padding:0;overflow:auto;margin-bottom:18px;max-height:460px;">
-      <table><thead><tr><th>Cliente</th><th>Producto</th><th>Vence</th><th>Estado</th><th>Acción</th></tr></thead>
-      <tbody>${renovVisibles.length ? renovVisibles.map(filaRenov).join('') : '<tr class="empty-row"><td colspan="5">No hay renovaciones en este rango.</td></tr>'}</tbody></table>
+    <div class="card" style="margin-bottom:18px;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;" id="avisoRenovEnMesa">
+      <div style="font-size:13.5px;">🔁 Las renovaciones de las pólizas del CRM (${renov.length} vencen en 45 días o vencieron hace menos de 60) se gestionan en la <b>Mesa de renovaciones</b>: WhatsApp, etapa, nota, propuesta y PDF de la renovación.</div>
+      <a href="#" id="lnkSegIrMesa" style="font-size:12.5px;">Ir a la Mesa de renovaciones →</a>
     </div>
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
       <div class="panel-title" style="margin:0;">Cotizaciones y pendientes</div>
@@ -8025,6 +8014,7 @@ function viewMesaRenovaciones(){
   const columnas = ESTADOS_RENOV.filter(e=> MESA_ETAPAS.includes(e.id)).concat([{ id:'cerradas', label:'Cerradas' }]);
   return `
     <div class="page-head"><div><h1>🔁 Mesa de renovaciones</h1><p>Cada póliza avanza por etapas hasta quedar renovada o perdida. Meta: aviso o pedido a la aseguradora a 90 días, propuesta enviada a 60 y cliente confirmado a 30.</p></div>${puedeDescargar()?'<button class="btn" id="btnMesaExcel">⬇ Excel</button>':''}</div>
+    ${bloqueRenovacionesGestionadas('todos')}
     <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-bottom:14px;">
       ${tarjeta('Por renovar en 90 días', prox90.length, '#2E5266', sumaUSD(prox90)+' en prima', 'proximas')}
       ${tarjeta('En riesgo (30 días)', riesgo30.length, '#B8823D', 'Sin confirmar · '+sumaUSD(riesgo30), '30')}
@@ -8156,10 +8146,7 @@ function wireSeguimiento(){
   if(bus) bus.oninput = ()=>{ filtroSegBusqueda = bus.value; clearTimeout(wireSeguimiento._t); wireSeguimiento._t = setTimeout(()=>{ render(); const b2 = document.getElementById('segBuscar'); if(b2){ b2.focus(); b2.setSelectionRange(b2.value.length, b2.value.length); } }, 250); };
   document.querySelectorAll('[data-seg-vista]').forEach(b=> b.onclick = ()=>{ filtroSegVista = b.dataset.segVista; render(); });
   document.querySelectorAll('#main-view [data-ficha-cliente]').forEach(a=> a.onclick = e=>{ e.preventDefault(); fichaClienteId = a.dataset.fichaCliente; tab = 'clientes'; render(); });
-  const venta = id => state.ventas.find(v=>v.id===id);
-  document.querySelectorAll('[data-renov-estado]').forEach(sel=> sel.onchange = ()=>{ const v = venta(sel.dataset.renovEstado); if(!v) return; marcarRenovacion(v, sel.value, ''); save(); render(); });
-  document.querySelectorAll('[data-renov-wa]').forEach(a=> a.addEventListener('click', ()=>{ const v = venta(a.dataset.renovWa); if(v && !(v.renov&&v.renov.estado)){ marcarRenovacion(v, 'avisado', 'Aviso por WhatsApp'); save(); setTimeout(render, 300); } }));
-  document.querySelectorAll('[data-renov-nota]').forEach(b=> b.onclick = ()=>{ const v = venta(b.dataset.renovNota); if(!v) return; const nota = prompt('Nota de seguimiento de la renovación:', ''); if(!nota) return; marcarRenovacion(v, (v.renov&&v.renov.estado)||'avisado', nota); save(); render(); });
+  const irMesa = document.getElementById('lnkSegIrMesa'); if(irMesa) irMesa.onclick = e=>{ e.preventDefault(); tab = 'mesa_renovaciones'; render(); };
   const seg = id => seguimientosLista().find(s=>s.id===id);
   document.querySelectorAll('[data-seg-hecho]').forEach(b=> b.onclick = ()=>{ const s = seg(b.dataset.segHecho); if(!s) return; const nota = prompt('¿Qué pasó en el seguimiento? (opcional)', ''); if(nota===null) return; registrarGestionRapida({ clienteId: s.clienteId, seguimientoId: s.id, area:'Comercial', accion:'Seguimiento al cliente', resultado: nota||'Seguimiento realizado' }); s.proximo = addDaysISO(todayISO(), DIAS_SEGUIMIENTO_DEFECTO); save(); render(); });
   document.querySelectorAll('[data-seg-ganado]').forEach(b=> b.onclick = ()=>{ const s = seg(b.dataset.segGanado); if(!s) return; s.estado = 'ganado'; s.fechaCierre = todayISO(); registrarGestionRapida({ clienteId: s.clienteId, seguimientoId: s.id, area:'Comercial', accion:'Cotización ganada' }); registrarAuditoria('editar', 'seguimiento', s.id, `Cotización ganada: ${descSegAud(s)}`); save(); render(); alert('¡Bien! Recuerda registrar la venta en "Venta de Seguros".'); });

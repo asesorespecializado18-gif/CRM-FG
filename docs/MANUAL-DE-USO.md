@@ -38,8 +38,8 @@ Manual corto para el equipo de FG Seguros. El CRM se abre en el navegador (compu
 - Si se cierra la ventana, el CRM guarda un **borrador** en ese equipo durante 14 días.
 
 ### Renovar una póliza
-**Vigencias y Renovaciones** › botón **Generar renovación** en la póliza que vence. Se abre la venta ya llenada (cliente, vehículo, aseguradora) con la vigencia del año siguiente. Cambie la prima si cambió y guarde. La póliza anterior queda como **Renovada**.
-La **Mesa de renovaciones** muestra las que vencen pronto y su seguimiento. Está en el menú **Vigencias y Renovaciones**, como pestaña de arriba.
+**Renovaciones** › pestaña **Vigencias** › botón **Generar renovación** en la póliza que vence. Se abre la venta ya llenada (cliente, vehículo, aseguradora) con la vigencia del año siguiente. Cambie la prima si cambió y guarde. La póliza anterior queda como **Renovada**.
+Todo lo de renovaciones está en una sola opción del menú, **Renovaciones**, con tres pestañas arriba: **Vigencias** (todas las pólizas y su vencimiento), **Mesa de renovaciones** (cada póliza por etapa, con WhatsApp, propuesta, nota y PDF; arriba el cuadro «Renovaciones gestionadas y renovadas» del mes, el mes siguiente y el año) y **Seguimiento y cotizaciones** (cotizaciones y pendientes con su próximo contacto). El número rojo junto a Renovaciones cuenta las vencidas sin confirmar, las avisadas sin respuesta y los seguimientos atrasados. En Venta de Seguros queda una línea con los números del mes y el enlace a Renovaciones.
 
 ### Siniestros
 **Siniestros › + Registrar siniestro**: cliente, póliza, fecha del aviso y observación. Cada cambio de estado queda en la bitácora.
@@ -64,7 +64,7 @@ Menú lateral › **📋 Historial de auditoría**: quién creó, editó o elimi
 
 ## 4. Si algo sale mal
 
-- **Menú ordenado**: «Vigencias y Renovaciones» incluye la Mesa de renovaciones; «Cobranzas y mensajes» incluye Mensajes por grupo; «Comisiones» incluye el Pago a asesores. Se cambia con las pestañas de arriba de cada pantalla.
+- **Menú ordenado**: «Renovaciones» incluye Vigencias, la Mesa de renovaciones y Seguimiento y cotizaciones; «Cobranzas y mensajes» incluye Mensajes por grupo; «Comisiones» incluye el Pago a asesores. Se cambia con las pestañas de arriba de cada pantalla.
 - **Borré algo por error**: menú lateral › **🗑 Papelera**. Se puede restaurar durante 30 días (los PDF adjuntos se borran al momento).
 - **Necesito volver a una versión anterior de todo**: **☁ Respaldos automáticos** (solo administrador). Además, cada domingo en la noche llega por correo un respaldo completo.
 - **El CRM no carga o no guarda**: revise el internet y recargue la página. El indicador de nube arriba dice si los datos se guardaron.

@@ -51,10 +51,10 @@ test('muestra las pólizas del mes siguiente para gestionarlas con tiempo (tambi
   assert.equal(await app.crm(`mesSiguienteISO('2026-01-31')`), '2026-02');
 });
 
-test('el cuadro aparece en Venta de Seguros, lista las pendientes y no cambia ningún dato', async () => {
+test('el cuadro aparece en Renovaciones › Mesa, lista las pendientes y no cambia ningún dato', async () => {
   await app.crm(preparar);
   const antes = await app.crm('({ ventas: state.ventas, gestiones: state.gestiones })');
-  await app.crm(`tab = 'ventas_seguros'; render(); true`);
+  await app.crm(`tab = 'mesa_renovaciones'; render(); true`);
   const texto = await app.pagina.textContent('#cuadroRenovGestionadas');
   assert.match(texto, /Renovaciones gestionadas y renovadas/);
   assert.match(texto, /Vencen: 4 · Sin gestionar: 1 · No renuevan: 0/);
@@ -64,6 +64,22 @@ test('el cuadro aparece en Venta de Seguros, lista las pendientes y no cambia ni
   assert.match(await app.pagina.textContent('#tarjetaRenovMesSiguiente'), /Mes siguiente/);
   assert.match(await app.pagina.textContent('#detRenovMesSiguiente'), /1 póliza\(s\) que vencen en .+ sin gestionar/);
   assert.deepEqual(await app.crm('({ ventas: state.ventas, gestiones: state.gestiones })'), antes, 'mostrar el cuadro no debe cambiar datos');
+});
+
+test('Venta de Seguros muestra una línea con los números del mes y lleva a Renovaciones', async () => {
+  await app.crm(preparar);
+  await app.crm(`tab = 'ventas_seguros'; render(); true`);
+  assert.equal(await app.crm(`!!document.getElementById('cuadroRenovGestionadas')`), false, 'el cuadro completo ya no se repite en Venta de Seguros');
+  assert.match(await app.pagina.textContent('#lineaRenovVentas'), /4 vencen · 3 gestionadas · 1 renovadas \(25%\) · 1 sin gestionar/);
   await app.pagina.click('#lnkIrMesaRenov');
+  assert.equal(await app.crm('tab'), 'mesa_renovaciones');
+});
+
+test('Seguimiento ya no repite la lista de renovaciones y lleva a la Mesa', async () => {
+  await app.crm(preparar);
+  await app.crm(`tab = 'seguimiento'; render(); true`);
+  assert.equal(await app.crm(`document.querySelectorAll('#main-view [data-renov-estado]').length`), 0);
+  assert.match(await app.pagina.textContent('#avisoRenovEnMesa'), /Mesa de renovaciones/);
+  await app.pagina.click('#lnkSegIrMesa');
   assert.equal(await app.crm('tab'), 'mesa_renovaciones');
 });
