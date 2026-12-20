@@ -1,7 +1,7 @@
 // Guardar ventas y renovar pólizas usando el formulario real del CRM (como lo haría una persona).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { abrirCRM, terminar, abrirYGuardar } from './ayudantes.mjs';
+import { abrirCRM, terminar, abrirYGuardar, confirmarResumen } from './ayudantes.mjs';
 import { datosEjemplo } from './datos-ejemplo.mjs';
 
 let app;
@@ -59,6 +59,7 @@ test('guardar una venta nueva calcula prima neta, comisión y folio', async () =
   await rellenar({ mProducto:'seguros_vehiculares', mAseguradora:'Rímac Seguros', mAsesor:'a1', mVehMarca:'Toyota', mVehModelo:'Corolla', mVehPlaca:'bcd456',
     mPrimaBruta:'1215.40', mPctAseguradora:'15', mTipoComAsesor:'porcentaje', mValorComAsesor:'40', mNumeroPoliza:'POL-NUEVA-1' });
   await app.pagina.click('#mSave');
+  assert.ok(await confirmarResumen(app), 'la venta nueva muestra el resumen antes de guardar');
   await app.pagina.waitForSelector('#mSave', { state:'detached', timeout:5000 }).catch(() => {});
   assert.equal(await errorDelFormulario(), null);
   const v = await app.crm(`state.ventas.find(v => v.numeroPoliza === 'POL-NUEVA-1')`);
@@ -112,6 +113,7 @@ test('renovar una póliza crea la renovación enlazada y deja la anterior como r
   await app.pagina.waitForSelector('#mSave');
   await rellenar({ mPrimaBruta:'1300' });
   await app.pagina.click('#mSave');
+  await confirmarResumen(app);
   await app.pagina.waitForSelector('#mSave', { state:'detached', timeout:5000 }).catch(() => {});
   assert.equal(await errorDelFormulario(), null);
   const r = await app.crm(`(() => { const n = state.ventas.find(v => v.renuevaVentaId === 'v1'); return { n, estado: cierreRenovacion(state.ventas.find(v => v.id === 'v1')).estado }; })()`);

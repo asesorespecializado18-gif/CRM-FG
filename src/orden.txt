@@ -39,6 +39,7 @@ js/32-formulario-venta.js
 js/33-formulario-cliente.js
 js/34-guardar-formularios.js
 js/35-reportes.js
+js/37-venta-pasos.js
 js/36-arranque.js
 js/99-fin.js
 html/03-fin.html

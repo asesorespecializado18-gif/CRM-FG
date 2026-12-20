@@ -153,3 +153,19 @@
   #crm-app .main { padding: 18px; }
   #crm-app .stat-row, #crm-app .two-col, #crm-app .field-row { grid-template-columns: 1fr; }
 }
+/* Formulario de venta en pasos (Cliente, Póliza, Pago) */
+#crm-app .mpasos { display:flex; gap:4px; flex-wrap:wrap; margin-bottom:0; }
+#crm-app .mpasos .mtab-btn { display:flex; align-items:center; gap:6px; padding:8px 10px 8px 4px; }
+#crm-app .mpaso-num { display:inline-flex; align-items:center; justify-content:center; width:22px; height:22px; border-radius:50%; border:2px solid currentColor; font-size:12px; }
+#crm-app .mpasos .mtab-btn.active .mpaso-num, #crm-app .mpasos .mtab-btn.hecho .mpaso-num { background:var(--primary); border-color:var(--primary); color:#fff; }
+#crm-app .mpasos .mtab-btn.hecho { color:var(--ink-soft); }
+#crm-app .mpasos-barra { height:4px; background:var(--border); border-radius:4px; margin:2px 0 14px; overflow:hidden; }
+#crm-app .mpasos-barra > div { height:100%; width:0; background:var(--primary); transition:width .2s; }
+#crm-app .meleccion { border:1px solid var(--primary); background:var(--primary-soft, #E7F0EC); border-radius:10px; padding:12px 14px; margin:8px 0 12px; }
+#crm-app .meleccion-titulo { font-weight:700; font-size:13.5px; margin-bottom:8px; }
+#crm-app .meleccion-opciones { display:flex; gap:10px; flex-wrap:wrap; }
+#crm-app .meleccion-op { flex:1; min-width:200px; text-align:left; background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:10px 12px; cursor:pointer; color:var(--ink); font:inherit; }
+#crm-app .meleccion-op:hover { border-color:var(--primary); }
+#crm-app .meleccion-op b { display:block; font-size:13.5px; margin-bottom:3px; }
+#crm-app .meleccion-op span { font-size:12px; color:var(--ink-soft); }
+#crm-app .campo-ia { background:#FFF6CC !important; border-color:#E0B84C !important; color:#3a3000; }

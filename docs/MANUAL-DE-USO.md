@@ -28,12 +28,13 @@ Manual corto para el equipo de FG Seguros. El CRM se abre en el navegador (compu
 - Si algo está mal, el aviso sale **en rojo junto al campo**.
 
 ### Registrar una venta
-**Venta de Seguros › + Registrar venta**.
-1. **Datos personales**: busque al cliente por nombre o documento. Si no existe, use **+ Crear cliente aquí** sin salir de la venta.
-2. **Datos de la póliza**: aseguradora, producto, N° de póliza, vigencia (el fin se propone a un año), vehículo o flota (hasta 15 vehículos).
-3. **Comisiones**: prima bruta y % de la aseguradora. La prima neta y la comisión se calculan solas.
-4. **Primas y forma de pago**: contado, cupones o débito automático, con cronograma de cuotas.
-- **Leer PDF con IA** llena los datos desde la póliza. Siempre revise lo que llenó. Si la IA falla, todo se puede llenar a mano igual.
+**Venta de Seguros › + Registrar venta**. El formulario va en pasos (**1 Cliente · 2 Póliza · 3 Pago**) con una barra de avance y los botones **Anterior** y **Siguiente**.
+- Al empezar elija **Subir el PDF de la póliza** (la IA llena el formulario y deja **en amarillo** lo que llenó: revíselo) o **Llenar a mano**. Si la IA falla, todo se llena a mano igual.
+1. **Cliente**: búsquelo por nombre o documento. Si no existe, use **+ Crear cliente aquí** sin salir de la venta.
+2. **Póliza**: aseguradora, producto, N° de póliza, vigencia (el fin se propone a un año) y los datos del ramo. Vehicular pide el vehículo o la flota (hasta 15); **SOAT** pide solo placa, marca, modelo, año, serie, uso y asientos; **Salud, EPS y oncológicos** tienen la lista de **asegurados** (titular y dependientes, opcional).
+3. **Comisiones** (solo al renovar, duplicar o calcular la comisión): prima bruta y % de la aseguradora. La prima neta y la comisión se calculan solas.
+4. **Pago**: contado, cupones o débito automático, con cronograma de cuotas.
+- **Revisar y guardar** muestra un **resumen** (cliente, aseguradora, vigencia, prima, comisión). Avisa si la placa ya tiene otra póliza vigente del mismo producto. Nada se guarda hasta pulsar **Confirmar y guardar**; **Volver a editar** deja todo como estaba.
 - Si se cierra la ventana, el CRM guarda un **borrador** en ese equipo durante 14 días.
 
 ### Renovar una póliza
