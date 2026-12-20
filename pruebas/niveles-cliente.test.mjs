@@ -71,7 +71,7 @@ test('la pantalla «Clientes de alto valor» usa los niveles: tarjetas que filtr
     filtroAVCategoria = 'diamante'; render();
     const filasDiamante = document.querySelectorAll('#main-view tbody tr').length;
     filtroAVCategoria = 'todas'; render();
-    return { tarjetas: document.querySelectorAll('[data-av-nivel]').length, tieneNivel: html.includes('>Nivel<'), sinCat: !html.includes('Categoría A'), ids, primero: ids[0], filasDiamante };
+    return { tarjetas: document.querySelectorAll('[data-av-nivel]').length, tieneNivel: html.includes('Cliente y nivel'), sinCat: !html.includes('Categoría A'), ids, primero: ids[0], filasDiamante };
   })()`);
   assert.ok(r.tarjetas >= 4);
   assert.ok(r.tieneNivel && r.sinCat);

@@ -88,6 +88,13 @@ function rankingClientesValor(periodo){
   filas.forEach((f,i)=>{ f.rank = i+1; });
   return { filas, total, totalPrima, umbral, desde, hasta, tc };
 }
+// Próximo vencimiento: rojo si faltan menos de 30 días, ámbar si faltan menos de 60
+function celdaVencimientoAV(fecha){
+  if(!fecha) return '—';
+  const d = daysUntil(fecha);
+  const estilo = d < 30 ? 'color:var(--danger);font-weight:700;' : d < 60 ? 'color:#8C611F;font-weight:700;' : '';
+  return `<span style="${estilo}">${fmtDate(fecha)}</span>${d < 60 ? `<div class="hint" style="${estilo}">en ${d} día(s)</div>` : ''}`;
+}
 function viewAltoValor(){
   const { filas, tc } = rankingClientesValor(filtroAVPeriodo);
   const dual = (PEN, USD)=> `<div class="num">${fmtUSD(USD)}</div><div class="num">${fmtMoney(PEN)}</div>`;
@@ -122,21 +129,20 @@ function viewAltoValor(){
     </div>
     <div class="card" style="padding:0;overflow:auto;">
       <table>
-        <thead><tr><th>#</th><th>Cliente</th><th>Nivel</th><th style="text-align:right;" title="La comisión más alta que te dejó en un mes (últimos 12 meses)">Mejor mes</th><th style="text-align:right;">Comisión cobrada US$</th><th style="text-align:right;">Comisión cobrada S/</th><th style="text-align:right;" title="Suma de primas de sus pólizas vigentes (soles pasados a dólares)">Primas vigentes US$</th><th title="Pólizas vigentes">Vigentes</th><th>Productos</th><th>Última comisión</th><th>Próx. vencimiento</th><th style="min-width:190px;">Alertas y oportunidades</th></tr></thead>
+        <thead><tr><th>#</th><th>Cliente y nivel</th><th style="text-align:right;" title="La comisión más alta que te dejó en un mes (últimos 12 meses)">Mejor mes</th><th title="Rojo: menos de 30 días · Ámbar: menos de 60 días">Próx. vencimiento</th><th style="text-align:right;">Comisión cobrada US$</th><th style="text-align:right;">Comisión cobrada S/</th><th style="text-align:right;" title="Suma de primas de sus pólizas vigentes (soles pasados a dólares)">Primas vigentes US$</th><th title="Pólizas vigentes">Vigentes</th><th>Productos</th><th>Última comisión</th><th style="min-width:190px;">Alertas y oportunidades</th></tr></thead>
         <tbody>${visibles.length ? visibles.map(f=>`<tr>
           <td class="num">${f.rank}</td>
-          <td style="min-width:220px;"><a href="#" data-ficha-cliente="${f.cli.id}" style="color:var(--primary);font-weight:600;">${escHTML(f.cli.nombre)}</a><div class="hint">${escHTML([f.cli.celular1||f.cli.telefono||'', f.aseguradoras.join(', ')].filter(Boolean).join(' · '))}</div></td>
-          <td style="line-height:1.9;">${pillNivelCliente(f.cli.id, { siempre:true })}</td>
+          <td style="min-width:220px;"><a href="#" data-ficha-cliente="${f.cli.id}" style="color:var(--primary);font-weight:600;">${escHTML(f.cli.nombre)}</a><div style="margin:3px 0;line-height:1.9;">${pillNivelCliente(f.cli.id, { siempre:true })}</div><div class="hint">${escHTML([f.cli.celular1||f.cli.telefono||'', f.aseguradoras.join(', ')].filter(Boolean).join(' · '))}</div></td>
           <td class="num" style="text-align:right;font-weight:700;">${montoMes(f.nivel)}<div class="hint">${nombreMesCorto(f.nivel.mesAlto)}</div></td>
+          <td style="white-space:nowrap;">${celdaVencimientoAV(f.proximo)}</td>
           <td class="num" style="text-align:right;font-weight:600;">${f.USD>0.005?fmtUSD(f.USD):'—'}</td>
           <td class="num" style="text-align:right;font-weight:600;">${f.PEN>0.005?fmtMoney(f.PEN):'—'}</td>
           <td class="num" style="text-align:right;">${f.primaUSD>0.005?fmtUSD(f.primaUSD):'—'}</td>
           <td class="num" style="text-align:center;">${f.activas}</td>
           <td style="font-size:12px;">${f.productos.map(prodLabel).join(', ')||'—'}</td>
           <td>${f.ultimo?fmtDate(f.ultimo):'—'}</td>
-          <td>${f.proximo?fmtDate(f.proximo):'—'}</td>
           <td style="line-height:1.9;">${f.alertas.map(a=>`<span class="pill pill-${a.tipo}" title="${a.tip.replace(/"/g,'&quot;')}">${a.txt}</span>`).join(' ')} ${f.oportunidades.map(o=>`<span class="pill pill-gray" title="No tiene ${o}: oportunidad de venta cruzada">💡 Ofrecer ${o}</span>`).join(' ')}</td>
-        </tr>`).join('') : `<tr class="empty-row"><td colspan="12">Ningún cliente en este filtro.</td></tr>`}</tbody>
+        </tr>`).join('') : `<tr class="empty-row"><td colspan="11">Ningún cliente en este filtro.</td></tr>`}</tbody>
       </table>
     </div>
     <div class="hint" style="margin-top:8px;">Cómo se calcula: para cada cliente se suman, mes por mes, los pagos de comisión de Alta registrados en sus ventas (últimos 12 meses; las anuladas no cuentan). El nivel sale del mes más alto: 💎 más de US$ 400, 🥇 de 300 a 400, 🥈 de 150 a 300, 🥉 de 100 a 150. Los montos se muestran en su moneda; solo para comparar con esos límites, los soles de ese mes se pasan a dólares al tipo de cambio del CRM (S/ ${tc}). ⭐ = cobros en ${MESES_RECURRENTE} o más de los últimos 12 meses. El periodo de arriba solo cambia las columnas de comisión cobrada. Todos llevan ⭐ en la Bitácora 360. Las alertas avisan renovaciones en los próximos 60 días, pólizas vencidas sin renovar y clientes con pólizas mensuales de los que no llega comisión hace más de 4 meses.</div>`;
