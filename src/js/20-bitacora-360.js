@@ -273,7 +273,7 @@ function b360Datos(){
   });
   const vistos = new Set();
   porCliente.forEach((l,k)=>{ const ids = l.map(c=>c.id).sort().join(','); if(l.length>1 && !vistos.has(ids)){ vistos.add(ids); dups.push({ tipo: k[0]==='d' ? 'Cliente duplicado (mismo documento)' : 'Cliente duplicado (mismo nombre)', casos: l.map(c=>'CL-'+c.id).join(', '), cliente: b360Cliente(l[0].nombre), detalle: l.map(c=>`${c.nombre} (${c.tipoDocumento||''} ${c.documento||'s/d'})`).join(' | '), recomendacion:'Fusionar fichas y reasignar pólizas' }); } });
-  // Clientes clave: todos los de «Clientes de alto valor» (primas vigentes ≥ monto mínimo). Solo el administrador ve esa pestaña.
+  // Clientes clave: todos los de «Clientes de alto valor» (nivel 💎🥇🥈🥉 o pagan cada mes). Solo el administrador ve esa pestaña.
   const clave = new Map();
   if(!esAsesorSesion() && !esEjecutivaSesion()){ try{ rankingClientesValor('12m').filas.forEach(f=>{ if(f.cli && f.cli.id) clave.set(f.cli.id, f.cat); }); }catch(e){ console.error('Clientes clave', e); } }
   casos.forEach((c,id)=>{ if(!casosAntesAud.has(id) && !c.gestiones) casos.delete(id); });
@@ -344,7 +344,7 @@ function viewBitacora360(){
   const casos = Array.from(D.casos.values()).filter(c=>c.id!=='ADM');
   const q = b360Texto.trim().toLowerCase();
   const textoCaso = c => [c.id, c.cliente, c.poliza, c.aseguradora, c.tipo, c.estado].join(' ').toLowerCase();
-  const estrella = id => D.clave.has(id) ? ` <span title="Cliente de alto valor (primas vigentes ≥ ${fmtUSD(umbralAltoValorUSD())}, categoría ${D.clave.get(id)})">⭐</span>` : '';
+  const estrella = id => D.clave.has(id) ? ` <span title="Cliente de alto valor (nivel ${D.clave.get(id)})">⭐</span>` : '';
   const pasaCaso = (c, conResp=true, conTexto=true, conSem=true) => (!b360SoloClave || D.clave.has(c.clienteId)) && (!conSem || b360Sem==='todos' || c.sem===b360Sem) && (b360AsegF==='todas' || c.aseguradora===b360AsegF) && (!conResp || b360Resp==='todos' || c.responsable===b360Resp)
     && (!b360ClienteId || c.clienteId===b360ClienteId) && (!conTexto || !q || textoCaso(c).includes(q));
   const tarjeta = (bg, label, valor, hint) => `<div class="card stat-card" style="background:${bg};color:#fff;padding:14px;"><div class="label" style="color:rgba(255,255,255,0.85);">${label}</div><div class="value num" style="color:#fff;">${valor??'—'}</div><div class="hint" style="color:rgba(255,255,255,0.75);">${hint}</div></div>`;
@@ -450,7 +450,7 @@ function viewBitacora360(){
       <select id="fB360Aseg"><option value="todas">Todas las aseguradoras</option>${aseguradoras.map(a=>opt(a, b360AsegF)).join('')}</select>
       ${b360Vista==='bitacora' ? `<input type="date" id="fB360Desde" value="${b360Desde}" title="Desde"><input type="date" id="fB360Hasta" value="${b360Hasta}" title="Hasta">` : ''}
       <input type="text" id="fB360Texto" placeholder="Buscar cliente, póliza, caso…" value="${esc(b360Texto)}" style="min-width:220px;">
-      ${D.clave.size ? `<button class="btn btn-sm ${b360SoloClave?'btn-primary':'btn-ghost'}" id="btnB360Clave" title="Clientes con primas vigentes ≥ ${fmtUSD(umbralAltoValorUSD())} («Clientes de alto valor»)">⭐ Solo clientes clave (${D.clave.size})</button>` : ''}
+      ${D.clave.size ? `<button class="btn btn-sm ${b360SoloClave?'btn-primary':'btn-ghost'}" id="btnB360Clave" title="Clientes de la pantalla «Clientes de alto valor» (nivel 💎🥇🥈🥉 o pagan cada mes)">⭐ Solo clientes clave (${D.clave.size})</button>` : ''}
       ${cliSel ? `<button class="btn btn-sm" id="btnB360QuitarCliente">✕ ${esc(b360Cliente(cliSel.nombre))}</button>` : ''}
     </div>
     ${cuerpo}`;

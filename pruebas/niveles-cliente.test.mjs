@@ -61,3 +61,23 @@ test('el asesor no ve los niveles (son lo que cobra FG)', async () => {
   const r = await app.crm(`(() => { const s = sesionUsuario; sesionUsuario = { rol:'asesor', asesorId:'x' }; const v = verNivelesCliente(), p = pillNivelCliente('nv1'), sel = selectNivelCliente('a','todos'), pasa = clientePasaNivel('nv2','diamante'); sesionUsuario = s; return { v, p, sel, pasa }; })()`);
   assert.equal(r.v, false); assert.equal(r.p, ''); assert.equal(r.sel, ''); assert.equal(r.pasa, true);
 });
+
+test('la pantalla «Clientes de alto valor» usa los niveles: tarjetas que filtran y columna Nivel', async () => {
+  const r = await app.crm(`(() => {
+    tab = 'alto_valor'; filtroAVCategoria = 'todas'; render();
+    const html = document.querySelector('#main-view').innerHTML;
+    const { filas } = rankingClientesValor('12m');
+    const ids = filas.map(f=>f.cli.id);
+    filtroAVCategoria = 'diamante'; render();
+    const filasDiamante = document.querySelectorAll('#main-view tbody tr').length;
+    filtroAVCategoria = 'todas'; render();
+    return { tarjetas: document.querySelectorAll('[data-av-nivel]').length, tieneNivel: html.includes('>Nivel<'), sinCat: !html.includes('Categoría A'), ids, primero: ids[0], filasDiamante };
+  })()`);
+  assert.ok(r.tarjetas >= 4);
+  assert.ok(r.tieneNivel && r.sinCat);
+  assert.equal(r.primero, 'nv1', 'el Diamante va primero');
+  assert.ok(r.ids.includes('nv2'), 'el que paga cada mes también entra');
+  assert.ok(!r.ids.includes('nv4'), 'sin pagos en 12 meses no entra');
+  assert.equal(r.filasDiamante, 1);
+  assert.deepEqual(app.errores, []);
+});

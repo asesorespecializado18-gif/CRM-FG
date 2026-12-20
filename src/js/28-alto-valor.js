@@ -1,7 +1,7 @@
 // ================= CLIENTES DE ALTO VALOR =================
 // Ranking de clientes por la comisión FG que realmente cobraste (pagos de Alta / cobros registrados),
 // mostrada siempre en soles y dólares por separado. Solo para ordenar y clasificar se usa el tipo de cambio.
-// Clasificados A / B / C con la regla 80/20: A = los que suman el primer 50% de tu comisión, B = hasta el 80%, C = el resto.
+// Clasificados por nivel (💎🥇🥈🥉): ver «NIVEL DEL CLIENTE» más abajo.
 let filtroAVPeriodo = '12m', filtroAVCategoria = 'todas', filtroAVBusqueda = '';
 const PERIODOS_AV = { '12m':'Últimos 12 meses', 'anio':'Este año', 'todo':'Todo el historial' };
 function rangoPeriodoAV(periodo){
@@ -78,81 +78,73 @@ function rankingClientesValor(periodo){
     if((cli.tipoDocumento==='RUC' || String(cli.documento||'').length===11) && todosProductos.has('seguros_vehiculares') && !tieneSCTR) oportunidades.push('SCTR');
     const primaUSD = activas.reduce((s,v)=> s + mesaPrimaUSD(v), 0);
     return { cli, PEN: a.PEN, USD: a.USD, total: a.PEN + a.USD*tc, primaUSD, activas: activas.length, productos, aseguradoras, ultimo: a.ultimo, proximo, alertas, oportunidades: Array.from(new Set(oportunidades)) };
-  }).filter(f=> f.primaUSD >= umbral && f.primaUSD > 0.005);
-  // Entran solos: cada venta vigente se suma a su cliente, sin cargas manuales. Orden y categoría por primas vigentes.
-  filas.sort((x,y)=> y.primaUSD - x.primaUSD);
+  }).map(f=>{ const d = nivelCliente(f.cli.id); f.nivel = d; f.cat = d.info.nombre; return f; })
+    .filter(f=> f.cli.id && (f.nivel.nivel!=='menos' || f.nivel.recurrente));
+  // Entran solos: los clientes con nivel 💎🥇🥈🥉 (mejor mes de comisión > US$ 100) o que pagan cada mes (⭐). Orden por su mejor mes.
+  const ordenNivel = id => NIVELES_CLIENTE.findIndex(n=> n.id===id);
+  filas.sort((x,y)=> ordenNivel(x.nivel.nivel) - ordenNivel(y.nivel.nivel) || y.nivel.altoUSD - x.nivel.altoUSD);
   const totalPrima = filas.reduce((s,f)=>s+f.primaUSD,0);
   const total = filas.reduce((s,f)=>s+f.total,0);
-  let acum = 0;
-  filas.forEach((f,i)=>{
-    const antes = acum;
-    acum += f.primaUSD;
-    f.rank = i+1; f.pct = totalPrima ? f.primaUSD/totalPrima : 0; f.pctAcum = totalPrima ? acum/totalPrima : 0;
-    f.cat = (antes/totalPrima) < 0.5 ? 'A' : (antes/totalPrima) < 0.8 ? 'B' : 'C';
-  });
+  filas.forEach((f,i)=>{ f.rank = i+1; });
   return { filas, total, totalPrima, umbral, desde, hasta, tc };
 }
 function viewAltoValor(){
-  const { filas, totalPrima, umbral, tc } = rankingClientesValor(filtroAVPeriodo);
-  const resumenCat = cat=>{ const fs = filas.filter(f=>f.cat===cat); return { n: fs.length, prima: fs.reduce((s,f)=>s+f.primaUSD,0), PEN: fs.reduce((s,f)=>s+f.PEN,0), USD: fs.reduce((s,f)=>s+f.USD,0) }; };
-  const totPEN = filas.reduce((s,f)=>s+f.PEN,0), totUSD = filas.reduce((s,f)=>s+f.USD,0);
+  const { filas, tc } = rankingClientesValor(filtroAVPeriodo);
   const dual = (PEN, USD)=> `<div class="num">${fmtUSD(USD)}</div><div class="num">${fmtMoney(PEN)}</div>`;
-  const A = resumenCat('A'), B = resumenCat('B'), C = resumenCat('C');
-  const conAlertas = filas.filter(f=> (f.cat==='A'||f.cat==='B') && f.alertas.length).length;
+  const totPEN = filas.reduce((s,f)=>s+f.PEN,0), totUSD = filas.reduce((s,f)=>s+f.USD,0);
+  const altos = filas.filter(f=> f.nivel.nivel!=='menos');
+  const conAlertas = altos.filter(f=> f.alertas.length).length;
   const q = filtroAVBusqueda.trim().toUpperCase();
-  const visibles = filas.filter(f=> (filtroAVCategoria==='todas' || f.cat===filtroAVCategoria || (filtroAVCategoria==='alertas' && (f.cat==='A'||f.cat==='B') && f.alertas.length)) && (!q || (f.cli.nombre||'').toUpperCase().includes(q)));
-  const pillCat = c=> c==='A' ? '<span class="pill pill-gold" title="Suman el primer 50% de las primas de esta lista">A</span>' : c==='B' ? '<span class="pill pill-green" title="Junto con los A suman el 80% de las primas de esta lista">B</span>' : '<span class="pill pill-gray">C</span>';
-  const pct = x=> (x*100).toFixed(1)+'%';
-  const tarjeta = (titulo, r, color, nota)=> `<div class="card" style="border-top:4px solid ${color};"><div class="hint" style="font-weight:600;">${titulo}</div><div style="font-size:24px;font-weight:700;margin:4px 0;">${r.n} <span style="font-size:13px;font-weight:500;">cliente(s)</span></div><div class="num">${fmtUSD(r.prima)} en primas vigentes</div><div class="hint">${totalPrima?pct(r.prima/totalPrima):'0%'} de las primas de esta lista</div><div class="hint" style="margin-top:4px;">${nota}</div></div>`;
+  const visibles = filas.filter(f=> (filtroAVCategoria==='todas' || f.nivel.nivel===filtroAVCategoria || (filtroAVCategoria==='recurrente' && f.nivel.recurrente) || (filtroAVCategoria==='alertas' && f.nivel.nivel!=='menos' && f.alertas.length)) && (!q || (f.cli.nombre||'').toUpperCase().includes(q)));
+  const montoMes = d => d.mesAlto ? [d.altoMes.USD>0.005?fmtUSD(d.altoMes.USD):'', d.altoMes.PEN>0.005?fmtMoney(d.altoMes.PEN):''].filter(Boolean).join('<br>') : '—';
+  const tarjeta = n => { const fs = filas.filter(f=> f.nivel.nivel===n.id); const sel = filtroAVCategoria===n.id;
+    return `<div class="card" data-av-nivel="${n.id}" style="cursor:pointer;border-top:4px solid ${n.borde};background:${n.color};${sel?'outline:2px solid var(--primary);':''}" title="Clic para ver solo este nivel">
+      <div class="hint" style="font-weight:600;">${n.icono} ${n.nombre}</div>
+      <div style="font-size:24px;font-weight:700;margin:4px 0;">${fs.length} <span style="font-size:13px;font-weight:500;">cliente(s)</span></div>
+      <div class="hint">${n.rango}</div>
+      <div class="hint" style="margin-top:4px;">Cobrado: ${[fs.reduce((s,f)=>s+f.USD,0)>0.005?fmtUSD(fs.reduce((s,f)=>s+f.USD,0)):'', fs.reduce((s,f)=>s+f.PEN,0)>0.005?fmtMoney(fs.reduce((s,f)=>s+f.PEN,0)):''].filter(Boolean).join(' · ')||'—'}</div></div>`; };
+  const nRec = filas.filter(f=> f.nivel.recurrente).length;
   return `
-    <div class="page-head"><div><h1>⭐ Clientes de alto valor</h1><p>Solo clientes cuyas pólizas vigentes suman <b>${fmtUSD(umbral)} o más de prima</b>. Se actualiza solo: cuando registras una venta y el cliente llega a ese monto, aparece aquí; cuando sus pólizas vencen y baja del monto, sale.</p></div>${puedeDescargar() ? '<button class="btn" id="btnExportAV">Exportar a Excel</button>' : ''}</div>
-    <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin-bottom:14px;">
-      ${tarjeta('Categoría A — los más grandes', A, '#B8823D', 'Cuídalos: llamada o visita en cada renovación.')}
-      ${tarjeta('Categoría B — muy importantes', B, '#2E7D5B', 'Con los A suman el 80% de las primas.')}
-      ${tarjeta('Categoría C — resto de alto valor', C, '#9AA5A0', 'También pasan el monto mínimo: atiéndelos en cada renovación.')}
-      <div class="card" style="border-top:4px solid #B8483A;"><div class="hint" style="font-weight:600;">Comisión cobrada de estos clientes · ${PERIODOS_AV[filtroAVPeriodo]}</div><div style="font-size:17px;font-weight:700;margin:4px 0;">${dual(totPEN, totUSD)}</div><div>${filas.length} cliente(s) de alto valor · ${fmtUSD(totalPrima)} en primas</div><div class="hint" style="margin-top:4px;">${conAlertas ? `<a href="#" id="avVerAlertas" style="color:#B8483A;font-weight:600;">${conAlertas} cliente(s) A/B con alertas →</a>` : 'Sin alertas en tus clientes A y B.'}</div></div>
+    <div class="page-head"><div><h1>⭐ Clientes de alto valor</h1><p>Clientes que en su mejor mes te dejaron <b>más de US$ 100 de comisión</b> (lo que te pagó Alta, últimos 12 meses), y los que te pagan casi todos los meses (⭐). Se actualiza solo cada vez que registras un pago de Alta.</p></div>${puedeDescargar() ? '<button class="btn" id="btnExportAV">Exportar a Excel</button>' : ''}</div>
+    <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin-bottom:14px;">
+      ${NIVELES_CLIENTE.filter(n=> n.id!=='menos').map(tarjeta).join('')}
+      <div class="card" style="border-top:4px solid #B8483A;"><div class="hint" style="font-weight:600;">Comisión cobrada de estos clientes · ${PERIODOS_AV[filtroAVPeriodo]}</div><div style="font-size:17px;font-weight:700;margin:4px 0;">${dual(totPEN, totUSD)}</div><div class="hint">${altos.length} de alto valor${nRec?` · <a href="#" data-av-nivel="recurrente" style="color:var(--primary);">${nRec} pagan cada mes ⭐</a>`:''}</div><div class="hint" style="margin-top:4px;">${conAlertas ? `<a href="#" id="avVerAlertas" style="color:#B8483A;font-weight:600;">${conAlertas} con alertas →</a>` : 'Sin alertas.'}</div></div>
     </div>
     <div style="display:flex;gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap;">
-      ${Object.entries(PERIODOS_AV).map(([k,l])=>`<button class="btn ${filtroAVPeriodo===k?'btn-primary':'btn-ghost'} btn-sm" data-av-periodo="${k}">${l}</button>`).join('')}
+      ${Object.entries(PERIODOS_AV).map(([k,l])=>`<button class="btn ${filtroAVPeriodo===k?'btn-primary':'btn-ghost'} btn-sm" data-av-periodo="${k}" title="Cambia solo las columnas de comisión cobrada">${l}</button>`).join('')}
       <select id="avCategoria" style="margin-left:8px;">
-        <option value="todas" ${filtroAVCategoria==='todas'?'selected':''}>Todas las categorías</option>
-        <option value="A" ${filtroAVCategoria==='A'?'selected':''}>Solo A</option>
-        <option value="B" ${filtroAVCategoria==='B'?'selected':''}>Solo B</option>
-        <option value="C" ${filtroAVCategoria==='C'?'selected':''}>Solo C</option>
-        <option value="alertas" ${filtroAVCategoria==='alertas'?'selected':''}>A y B con alertas</option>
+        <option value="todas" ${filtroAVCategoria==='todas'?'selected':''}>Todos los niveles</option>
+        ${NIVELES_CLIENTE.map(n=>`<option value="${n.id}" ${filtroAVCategoria===n.id?'selected':''}>${n.icono} ${n.id==='menos'?'Menos de 100 que pagan cada mes':n.nombre}</option>`).join('')}
+        <option value="recurrente" ${filtroAVCategoria==='recurrente'?'selected':''}>⭐ Pagan cada mes</option>
+        <option value="alertas" ${filtroAVCategoria==='alertas'?'selected':''}>Alto valor con alertas</option>
       </select>
       <input type="text" id="avBuscar" placeholder="Buscar cliente…" value="${filtroAVBusqueda.replace(/"/g,'&quot;')}" style="min-width:200px;">
-      <label class="hint" style="margin-left:auto;display:flex;align-items:center;gap:6px;" title="Suma de primas de las pólizas vigentes del cliente. Las pólizas en soles se pasan a dólares con el tipo de cambio del CRM.">Monto mínimo US$ <input type="number" id="avUmbral" min="0" step="100" value="${umbral}" style="width:100px;"> <button class="btn btn-sm btn-ghost" id="avUmbralGuardar">Guardar</button></label>
     </div>
     <div class="card" style="padding:0;overflow:auto;">
       <table>
-        <thead><tr><th>#</th><th>Cliente</th><th>Cat.</th><th style="text-align:right;" title="Suma de primas de sus pólizas vigentes (soles pasados a dólares)">Primas vigentes US$</th><th style="text-align:right;">Comisión cobrada US$</th><th style="text-align:right;">Comisión cobrada S/</th><th style="text-align:right;" title="Porcentaje de las primas de esta lista y, debajo, el acumulado">% de primas</th><th title="Pólizas vigentes">Vigentes</th><th>Productos</th><th>Última comisión</th><th>Próx. vencimiento</th><th style="min-width:190px;">Alertas y oportunidades</th></tr></thead>
+        <thead><tr><th>#</th><th>Cliente</th><th>Nivel</th><th style="text-align:right;" title="La comisión más alta que te dejó en un mes (últimos 12 meses)">Mejor mes</th><th style="text-align:right;">Comisión cobrada US$</th><th style="text-align:right;">Comisión cobrada S/</th><th style="text-align:right;" title="Suma de primas de sus pólizas vigentes (soles pasados a dólares)">Primas vigentes US$</th><th title="Pólizas vigentes">Vigentes</th><th>Productos</th><th>Última comisión</th><th>Próx. vencimiento</th><th style="min-width:190px;">Alertas y oportunidades</th></tr></thead>
         <tbody>${visibles.length ? visibles.map(f=>`<tr>
           <td class="num">${f.rank}</td>
-          <td style="min-width:220px;">${f.cli.id?`<a href="#" data-ficha-cliente="${f.cli.id}" style="color:var(--primary);font-weight:600;">${f.cli.nombre}</a>`:f.cli.nombre}<div class="hint">${[f.cli.celular1||f.cli.telefono||'', f.aseguradoras.join(', ')].filter(Boolean).join(' · ')}</div></td>
-          <td>${pillCat(f.cat)}</td>
-          <td class="num" style="text-align:right;font-weight:700;">${fmtUSD(f.primaUSD)}</td>
+          <td style="min-width:220px;"><a href="#" data-ficha-cliente="${f.cli.id}" style="color:var(--primary);font-weight:600;">${escHTML(f.cli.nombre)}</a><div class="hint">${escHTML([f.cli.celular1||f.cli.telefono||'', f.aseguradoras.join(', ')].filter(Boolean).join(' · '))}</div></td>
+          <td style="line-height:1.9;">${pillNivelCliente(f.cli.id, { siempre:true })}</td>
+          <td class="num" style="text-align:right;font-weight:700;">${montoMes(f.nivel)}<div class="hint">${nombreMesCorto(f.nivel.mesAlto)}</div></td>
           <td class="num" style="text-align:right;font-weight:600;">${f.USD>0.005?fmtUSD(f.USD):'—'}</td>
           <td class="num" style="text-align:right;font-weight:600;">${f.PEN>0.005?fmtMoney(f.PEN):'—'}</td>
-          <td class="num" style="text-align:right;">${pct(f.pct)}<div class="hint">acum. ${pct(f.pctAcum)}</div></td>
+          <td class="num" style="text-align:right;">${f.primaUSD>0.005?fmtUSD(f.primaUSD):'—'}</td>
           <td class="num" style="text-align:center;">${f.activas}</td>
           <td style="font-size:12px;">${f.productos.map(prodLabel).join(', ')||'—'}</td>
           <td>${f.ultimo?fmtDate(f.ultimo):'—'}</td>
           <td>${f.proximo?fmtDate(f.proximo):'—'}</td>
           <td style="line-height:1.9;">${f.alertas.map(a=>`<span class="pill pill-${a.tipo}" title="${a.tip.replace(/"/g,'&quot;')}">${a.txt}</span>`).join(' ')} ${f.oportunidades.map(o=>`<span class="pill pill-gray" title="No tiene ${o}: oportunidad de venta cruzada">💡 Ofrecer ${o}</span>`).join(' ')}</td>
-        </tr>`).join('') : `<tr class="empty-row"><td colspan="12">Ningún cliente suma ${fmtUSD(umbral)} o más en primas vigentes.</td></tr>`}</tbody>
+        </tr>`).join('') : `<tr class="empty-row"><td colspan="12">Ningún cliente en este filtro.</td></tr>`}</tbody>
       </table>
     </div>
-    <div class="hint" style="margin-top:8px;">Quién entra: se suman las primas (prima total o, si falta, prima neta) de las pólizas vigentes de cada cliente; las pólizas en soles se pasan a dólares al tipo de cambio del CRM (S/ ${tc}). Entra quien llega a ${fmtUSD(umbral)}. Las anuladas no cuentan. Se ordena de mayor a menor prima: <b>A</b> son los primeros que juntos suman el 50% de las primas de esta lista; <b>B</b>, los siguientes hasta el 80%; <b>C</b>, el resto. El periodo de arriba solo cambia las columnas de comisión cobrada. Todos ellos llevan ⭐ en la Bitácora 360. Las alertas avisan renovaciones en los próximos 60 días, pólizas vencidas sin renovar y clientes con pólizas vigentes de los que no llega comisión hace más de 4 meses.</div>`;
+    <div class="hint" style="margin-top:8px;">Cómo se calcula: para cada cliente se suman, mes por mes, los pagos de comisión de Alta registrados en sus ventas (últimos 12 meses; las anuladas no cuentan). El nivel sale del mes más alto: 💎 más de US$ 400, 🥇 de 300 a 400, 🥈 de 150 a 300, 🥉 de 100 a 150. Los montos se muestran en su moneda; solo para comparar con esos límites, los soles de ese mes se pasan a dólares al tipo de cambio del CRM (S/ ${tc}). ⭐ = cobros en ${MESES_RECURRENTE} o más de los últimos 12 meses. El periodo de arriba solo cambia las columnas de comisión cobrada. Todos llevan ⭐ en la Bitácora 360. Las alertas avisan renovaciones en los próximos 60 días, pólizas vencidas sin renovar y clientes con pólizas mensuales de los que no llega comisión hace más de 4 meses.</div>`;
 }
 function wireAltoValor(){
   document.querySelectorAll('[data-av-periodo]').forEach(b=> b.onclick = ()=>{ filtroAVPeriodo = b.dataset.avPeriodo; render(); });
+  document.querySelectorAll('[data-av-nivel]').forEach(b=> b.onclick = (e)=>{ e.preventDefault(); filtroAVCategoria = filtroAVCategoria===b.dataset.avNivel ? 'todas' : b.dataset.avNivel; render(); });
   const sel = document.getElementById('avCategoria'); if(sel) sel.onchange = ()=>{ filtroAVCategoria = sel.value; render(); };
-  const um = document.getElementById('avUmbral'), umG = document.getElementById('avUmbralGuardar');
-  if(um && umG){
-    const guardarUmbral = ()=>{ const n = Number(um.value); if(um.value==='' || !isFinite(n) || n<0){ alert('Escribe un monto válido en dólares.'); return; } state.umbralAltoValorUSD = n; save(); render(); };
-    umG.onclick = guardarUmbral; um.onkeydown = (e)=>{ if(e.key==='Enter') guardarUmbral(); };
-  }
   const va = document.getElementById('avVerAlertas'); if(va) va.onclick = (e)=>{ e.preventDefault(); filtroAVCategoria = 'alertas'; render(); };
   const bus = document.getElementById('avBuscar');
   if(bus){ bus.oninput = ()=>{ filtroAVBusqueda = bus.value; clearTimeout(wireAltoValor._t); wireAltoValor._t = setTimeout(()=>{ render(); const b2 = document.getElementById('avBuscar'); if(b2){ b2.focus(); b2.setSelectionRange(b2.value.length, b2.value.length); } }, 250); }; }
@@ -160,12 +152,12 @@ function wireAltoValor(){
   const ex = document.getElementById('btnExportAV');
   if(ex) ex.onclick = ()=>{
     const { filas } = rankingClientesValor(filtroAVPeriodo);
+    const r2 = n => Math.round(n*100)/100;
     exportExcel(`clientes_alto_valor_${filtroAVPeriodo}_${todayISO()}.xlsx`,
-      ['#','Cliente','Documento','Celular','Categoría','Primas vigentes US$','Comisión cobrada US$','Comisión cobrada S/','% de primas','% acumulado','Pólizas vigentes','Productos vigentes','Aseguradoras','Última comisión','Próximo vencimiento','Alertas','Oportunidades'],
-      filas.map(f=>[f.rank, f.cli.nombre, f.cli.documento||'', f.cli.celular1||f.cli.telefono||'', f.cat, Math.round(f.primaUSD*100)/100, Math.round(f.USD*100)/100, Math.round(f.PEN*100)/100, Math.round(f.pct*1000)/10, Math.round(f.pctAcum*1000)/10, f.activas, f.productos.map(prodLabel).join(', '), f.aseguradoras.join(', '), f.ultimo||'', f.proximo||'', f.alertas.map(a=>a.txt).join(' | '), f.oportunidades.map(o=>'Ofrecer '+o).join(' | ')]));
+      ['#','Cliente','Documento','Celular','Nivel','Paga cada mes','Mejor mes','Mejor mes US$','Mejor mes S/','Comisión cobrada US$','Comisión cobrada S/','Primas vigentes US$','Pólizas vigentes','Productos vigentes','Aseguradoras','Última comisión','Próximo vencimiento','Alertas','Oportunidades'],
+      filas.map(f=>[f.rank, f.cli.nombre, f.cli.documento||'', f.cli.celular1||f.cli.telefono||'', f.nivel.info.icono+' '+f.nivel.info.nombre, f.nivel.recurrente?'Sí':'', nombreMesCorto(f.nivel.mesAlto), r2(f.nivel.altoMes.USD), r2(f.nivel.altoMes.PEN), r2(f.USD), r2(f.PEN), r2(f.primaUSD), f.activas, f.productos.map(prodLabel).join(', '), f.aseguradoras.join(', '), f.ultimo||'', f.proximo||'', f.alertas.map(a=>a.txt).join(' | '), f.oportunidades.map(o=>'Ofrecer '+o).join(' | ')]));
   };
 }
-
 
 // ================= NIVEL DEL CLIENTE (💎 🥇 🥈 🥉 ⚪) =================
 // Según lo que Alta le pagó a FG por ese cliente (pagos de comisión registrados en las ventas).
