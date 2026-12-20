@@ -683,6 +683,12 @@ function wireModal(){
         });
       };
     });
+    // ---- Pasos, PDF o manual, campos por ramo, asegurados y resaltado de la IA (37-venta-pasos.js) ----
+    conectarPasosVenta();
+    conectarEleccionIngreso();
+    conectarAsegurados();
+    if(prodSel){ aplicarCamposPorRamo(prodSel.value); prodSel.addEventListener('change', () => aplicarCamposPorRamo(prodSel.value)); }
+    if(!editing.id && editing.pdfLeido && editing.prefill){ const pre = editing.prefill; setTimeout(()=> resaltarCamposIA(pre), 0); }
     // ---- Cronograma de cuotas ----
     const ventaEnEdicion = editing.id ? state.ventas.find(x=>x.id===editing.id) : null;
     cronogramaActual = (ventaEnEdicion && ventaEnEdicion.cronogramaCuotas) ? ventaEnEdicion.cronogramaCuotas.map(c=>({...c}))
@@ -1026,6 +1032,9 @@ function wireModal(){
         Object.assign(data, { flota: true, vehiculos: vehs, vehPlaca: vehs[0].placa, vehMarca: vehs[0].marca, vehModelo: vehs[0].modelo, vehAnio: vehs[0].anio, vehSerie: vehs[0].serie, vehMotor: '', vehColor: '', vehAsientos: '', vehUso: vehs[0].uso,
           vehSumaAsegurada: Math.round(vehs.reduce((a,x)=>a+(x.suma||0),0)*100)/100 });
       } else if(ventaPrevFlota && ventaPrevFlota.flota){ data.flota = false; data.vehiculos = []; }
+      // ---- Asegurados (salud, EPS, oncológicos): solo se guardan si hay alguno o si antes los había ----
+      const aseguradosG = aseguradosParaGuardar(tipoProductoSel, ventaPrevFlota);
+      if(aseguradosG!==undefined) data.asegurados = aseguradosG;
       if(!data.clienteId){ irAPestanaModal('personales'); const elBuscar=document.getElementById('mClienteBuscar'); if(elBuscar) elBuscar.style.borderColor='var(--danger)'; const fichaAbierta = document.getElementById('mcnGuardar'); mostrarErrorModal(fichaAbierta ? 'Falta guardar el cliente nuevo: revisa sus datos y presiona "Guardar cliente y usarlo en esta venta" (pestaña "Datos personales").' : 'Falta seleccionar el Cliente (pestaña "Datos personales").'); return; }
       if(esSeguro(tipoProductoSel) && !data.aseguradora){ irAPestanaModal('poliza'); document.getElementById('mAseguradora').style.borderColor='var(--danger)'; mostrarErrorModal('Falta seleccionar la Aseguradora (pestaña "Datos de la póliza").'); return; }
       // Con comisión de monto fijo la prima no se usa para calcular nada: se puede guardar sin prima (SCTR, vida ley, EPS…)
@@ -1053,6 +1062,14 @@ function wireModal(){
           const cliDup = state.clientes.find(c=>c.id===polizaDuplicada.clienteId);
           if(!confirm(`Ya existe otra venta con el N° de póliza "${data.numeroPoliza}" (folio ${folioV(polizaDuplicada.folio)}, cliente: ${cliDup?cliDup.nombre:'—'}).\n\n¿Es un error de tipeo? Cancela para revisar. Si estás seguro de que es correcto (por ejemplo, una renovación con el mismo número), presiona Aceptar para continuar.`)) { irAPestanaModal('poliza'); return; }
         }
+      }
+      // ---- Venta nueva: resumen para revisar antes de guardar (con aviso si la placa ya tiene otra póliza vigente) ----
+      if(!editing.id){
+        const avisosResumen = placasRepetidasVenta(data, null, (editing.extra||{}).renuevaVentaId).map(({placa, venta})=>{
+          const cliP = state.clientes.find(c=>c.id===venta.clienteId);
+          return `La placa ${placa} ya tiene una póliza de ${prodLabel(venta.tipoProducto)} vigente hasta el ${fmtDate(venta.vigenciaFin)} (${folioV(venta.folio)}${venta.numeroPoliza ? ', póliza '+venta.numeroPoliza : ''}, cliente ${cliP ? cliP.nombre : '—'}). Revisa que no sea la misma venta.`;
+        });
+        if(!(await mostrarResumenVenta(data, avisosResumen))) return;
       }
       // PDF de la póliza: se sube recién aquí, cuando el formulario ya pasó las validaciones
       const ventaExistentePDF = editing.id ? state.ventas.find(x=>x.id===editing.id) : null;

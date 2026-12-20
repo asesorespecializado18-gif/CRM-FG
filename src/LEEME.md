@@ -34,6 +34,7 @@ No hay que instalar nada, solo Node.js. Suba siempre `src/` e `index.html` junto
 | `js/33-formulario-cliente.js` | Formulario de cliente |
 | `js/34-guardar-formularios.js` | Comportamiento y guardado de todos los formularios |
 | `js/35-reportes.js` | Pestaña Reportes (mensual y cartera) |
+| `js/37-venta-pasos.js` | Formulario de venta: pasos con barra, PDF o manual, campos por ramo, asegurados, resaltado de la IA, resumen y placa repetida (va antes de `36-arranque.js`) |
 | `js/36-arranque.js` | Conexión de cada pestaña con su pantalla, modo app y arranque |
 | `js/99-fin.js` | Cierra la función principal |
 | `html/03-fin.html` | Cierre del script |

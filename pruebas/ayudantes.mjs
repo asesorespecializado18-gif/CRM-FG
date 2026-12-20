@@ -73,6 +73,13 @@ export async function terminar(){
   if(servidor){ await new Promise(r => servidor.close(r)); servidor = null; }
 }
 
+// Venta nueva: después de «Revisar y guardar» sale el resumen; esto pulsa «Confirmar y guardar».
+export async function confirmarResumen(app){
+  const btn = await app.pagina.waitForSelector('#mResumenConfirmar', { timeout: 3000 }).catch(() => null);
+  if(btn) await btn.click();
+  return !!btn;
+}
+
 // Abre el formulario indicado (venta, cliente…) sobre el registro «id» y pulsa Guardar.
 export async function abrirYGuardar(app, tipo, id, extra = {}){
   await app.crm(`editing = Object.assign({ type: ${JSON.stringify(tipo)}, id: ${JSON.stringify(id)} }, ${JSON.stringify(extra)}); render(); true`);

@@ -106,21 +106,28 @@ function modalVenta(){
   <div class="modal-backdrop"><div class="modal">
     <h2>${editing.id ? (esEndoso(v)?'Editar endoso':'Editar venta') : ventaOrigen ? 'Duplicar venta (renovación)' : v.tipoVenta==='endoso' ? 'Registrar endoso' : (editing.base && editing.base.modo==='renovacion') ? 'Registrar renovación' : 'Registrar venta'}</h2>
     <p class="modal-hint">${editing.id ? folioV(v.folio) : ventaOrigen ? `Copiando los datos de ${folioV(ventaOrigen.folio)} — revisa fechas, prima y comisión antes de guardar. Se asignará un folio nuevo.` : 'Se asignará un folio interno automático al guardar.'}</p>
-    ${editing.prefill && editing.pdfLeido ? `<div style="background:var(--primary-soft, #E7F0EC);border:1px solid var(--primary);padding:10px 14px;border-radius:8px;margin-bottom:14px;font-size:13px;">🤖 Datos llenados desde el PDF. Revisa cada pestaña antes de guardar.${editing.avisoIA ? ' '+editing.avisoIA : ''}</div>` : ''}
+    ${editing.prefill && editing.pdfLeido ? `<div style="background:var(--primary-soft, #E7F0EC);border:1px solid var(--primary);padding:10px 14px;border-radius:8px;margin-bottom:14px;font-size:13px;">🤖 Datos llenados desde el PDF. Revisa en cada paso lo <span class="campo-ia" style="padding:0 4px;border-radius:4px;">resaltado en amarillo</span> antes de guardar.${editing.avisoIA ? ' '+editing.avisoIA : ''}</div>` : ''}
     ${!editing.id && editing.base && editing.base.modo==='endoso' && !editing.pdfLeido ? (()=>{ const pol = state.ventas.find(x=>x.id===editing.base.ventaId)||{}; return `<div style="background:var(--primary-soft, #E7F0EC);border:1px solid var(--primary);padding:10px 14px;border-radius:8px;margin-bottom:14px;font-size:13px;">Endoso de la póliza <b>${pol.numeroPoliza||''}</b> (${pol.folio?folioV(pol.folio):''}). Ya copié el cliente, la compañía y la comisión. Llena la prima del endoso a mano, o sube su PDF en "Datos de la póliza" y pulsa 🤖.</div>`; })() : ''}
     ${editing.id && esEndoso(v) && v.endosoDeVentaId ? (()=>{ const pol = state.ventas.find(x=>x.id===v.endosoDeVentaId); return pol ? `<p class="hint">Endoso de la póliza ${pol.numeroPoliza||''} (${folioV(pol.folio)}).</p>` : ''; })() : ''}
 
     <div id="mBorradorAviso" style="display:none;background:#FFF7E0;border:1px solid #E0B84C;padding:10px 14px;border-radius:8px;margin-bottom:14px;font-size:13px;"></div>
     <div id="mValidationError" style="display:none;background:var(--danger-soft);border:1px solid var(--danger);color:var(--danger);padding:10px 14px;border-radius:8px;margin-bottom:14px;font-size:13.5px;font-weight:600;"></div>
 
-    <div class="mtabs" style="display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--border);margin-bottom:14px;">
-      <button type="button" class="mtab-btn ${editing.calculoComision?'':'active'}" data-mtab="personales">Datos personales</button>
-      <button type="button" class="mtab-btn" data-mtab="poliza">${esAsesoriaModal ? 'Datos del servicio' : 'Datos de la póliza'}</button>
-      ${editing.calculoComision ? `<button type="button" class="mtab-btn active" data-mtab="comisiones">Comisiones</button>` : ''}
-      <button type="button" class="mtab-btn" data-mtab="pago">${esAsesoriaModal ? 'Forma de pago del servicio' : 'Primas y Forma de Pago'}</button>
-    </div>
+    ${(()=>{ const pasos = [['personales','Cliente','Datos personales'], ['poliza', esAsesoriaModal ? 'Servicio' : 'Póliza', esAsesoriaModal ? 'Datos del servicio' : 'Datos de la póliza']]
+      .concat(editing.calculoComision ? [['comisiones','Comisiones','Prima y comisión']] : [])
+      .concat([['pago','Pago', esAsesoriaModal ? 'Forma de pago del servicio' : 'Primas y forma de pago']]);
+      const activo = editing.calculoComision ? 'comisiones' : 'personales';
+      return `<div class="mtabs mpasos">${pasos.map(([id,nom,tit],i)=>`<button type="button" class="mtab-btn ${id===activo?'active':''}" data-mtab="${id}" title="${tit}"><span class="mpaso-num">${i+1}</span> ${nom}</button>`).join('')}</div>
+      <div class="mpasos-barra"><div id="mPasosAvance"></div></div>`; })()}
 
     <div class="mtab-panel ${editing.calculoComision?'hidden':''}" data-mtab-panel="personales">
+    ${(!editing.id && !esAsesoriaModal && !editing.pdfLeido && !editing.calculoComision && !editing.base && !editing.prefill) ? `<div id="mEleccionIngreso" class="meleccion">
+      <div class="meleccion-titulo">¿Cómo quieres registrar esta venta?</div>
+      <div class="meleccion-opciones">
+        <button type="button" class="meleccion-op" id="mLeerPDFIACliente"><b>📄 Subir el PDF de la póliza</b><span>La IA llena el cliente y la póliza. Tú revisas lo resaltado en amarillo.</span></button>
+        <button type="button" class="meleccion-op" id="mIngresoManual"><b>✍ Llenar a mano</b><span>Escribes los datos paso a paso, como siempre.</span></button>
+      </div>
+    </div>` : (!editing.id && !esAsesoriaModal && !editing.pdfLeido) ? `<div style="margin:6px 0 10px;"><button type="button" class="btn btn-ghost btn-sm" id="mLeerPDFIACliente" title="La IA lee el PDF de la póliza y llena el cliente y la póliza. Si el cliente es nuevo, te muestra su ficha para revisarla.">🤖 Llenar cliente y póliza con el PDF</button> <span class="hint">Opcional: también puedes llenar todo a mano.</span></div>` : ''}
     <div class="panel-title" style="margin-top:0;">Datos del cliente</div>
     <div class="field" style="position:relative;">
       <label>Cliente *</label>
@@ -130,7 +137,6 @@ function modalVenta(){
     </div>
     <div id="mClienteNuevoBox" style="display:none;background:var(--primary-soft, #E7F0EC);border:1px solid var(--primary);border-radius:8px;padding:10px 14px;margin:6px 0 10px;"></div>
     <div class="hint">¿Es un cliente nuevo? <a href="#" id="mCrearClienteLink">+ Crear cliente aquí</a> sin salir de la venta. El resto de sus datos (correo 2, ciudad, etc.) se completa después en su ficha de Clientes.</div>
-    ${(!editing.id && !esAsesoriaModal && !editing.pdfLeido) ? `<div style="margin:6px 0 10px;"><button type="button" class="btn btn-ghost btn-sm" id="mLeerPDFIACliente" title="La IA lee el PDF de la póliza y llena el cliente y la póliza. Si el cliente es nuevo, te muestra su ficha para revisarla.">🤖 Llenar cliente y póliza con el PDF</button> <span class="hint">Opcional: también puedes llenar todo a mano.</span></div>` : ''}
     <div class="field-row" style="align-items:flex-end;">
       <div class="field" style="flex:1;"><label>Asesor asignado (vacío = venta directa)</label><select id="mAsesor" style="width:100%;" ${esAsesorSesion()?'disabled':''}><option value="">Venta directa</option>${state.asesores.slice().sort((a,b)=>a.nombre.localeCompare(b.nombre,'es',{sensitivity:'base'})).map(a=>`<option value="${escHTML(a.id)}" ${(esAsesorSesion()?sesionEfectiva().asesorId:v.asesorId)===a.id ? 'selected' : ''}>${a.nombre}</option>`).join('')}</select></div>
       <div class="field" style="flex:0;">${esAsesorSesion() ? '' : `<button type="button" class="btn btn-ghost btn-sm" id="mNuevoAsesor" style="white-space:nowrap;">+ Nuevo asesor</button>`}</div>
@@ -190,7 +196,7 @@ function modalVenta(){
     <div class="field" style="${(esAsesoriaModal || v.detalleServicio) ? '' : 'display:none;'}"><label>Detalle del servicio (opcional)</label><input type="text" id="mDetalleServicio" style="width:100%;" value="${escHTML(v.detalleServicio||'')}" placeholder="Ej. Declaración anual + planilla, o descripción específica del servicio"></div>
 
     <div class="divider"></div>
-    <div class="panel-title">Beneficios entregados al cliente (opcional)</div>
+    <details id="mBeneficiosDetalle" ${(v.beneficios||[]).length?'open':''}><summary class="panel-title" style="cursor:pointer;">Beneficios entregados al cliente (opcional)</summary>
     <div class="hint">Marca los que aplican — cada uno con su propio costo y moneda, independientes de la moneda de la póliza.</div>
     <div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;">
       ${TIPOS_BENEFICIO.map(t=>{
@@ -209,6 +215,8 @@ function modalVenta(){
         </div>`;
       }).join('')}
     </div>
+    </details>
+    ${bloqueAseguradosHTML(v)}
 
     <div class="divider" id="mDividerVehiculo" style="${esProdVehicular(v.tipoProducto)?'':'display:none;'}"></div>
     <div id="mBloqueVehiculoCompleto" style="${esProdVehicular(v.tipoProducto)?'':'display:none;'}">
@@ -237,8 +245,8 @@ function modalVenta(){
     <div class="field-row">
       <div class="field"><label>Placa</label><input type="text" id="mVehPlaca" style="width:100%;" value="${escHTML(v.vehPlaca||'')}"></div>
       <div class="field"><label>Serie</label><input type="text" id="mVehSerie" style="width:100%;" value="${escHTML(v.vehSerie||'')}"></div>
-      <div class="field"><label>Motor</label><input type="text" id="mVehMotor" style="width:100%;" value="${escHTML(v.vehMotor||'')}"></div>
-      <div class="field"><label>Color</label><input type="text" id="mVehColor" style="width:100%;" value="${escHTML(v.vehColor||'')}"></div>
+      <div class="field veh-extra"><label>Motor</label><input type="text" id="mVehMotor" style="width:100%;" value="${escHTML(v.vehMotor||'')}"></div>
+      <div class="field veh-extra"><label>Color</label><input type="text" id="mVehColor" style="width:100%;" value="${escHTML(v.vehColor||'')}"></div>
     </div>
     <div class="field-row">
       <div class="field"><label>Uso</label><select id="mVehUso" style="width:100%;">
@@ -249,9 +257,10 @@ function modalVenta(){
         <option value="carga" ${v.vehUso==='carga'?'selected':''}>Carga pesada</option>
       </select></div>
       <div class="field"><label>N° de asientos</label><input type="number" id="mVehAsientos" style="width:100%;" value="${escHTML(v.vehAsientos||'')}" placeholder="Ej. 5"></div>
-      <div class="field"><label>Suma asegurada</label><input type="number" step="0.01" id="mVehSumaAsegurada" style="width:100%;" value="${escHTML(v.vehSumaAsegurada||'')}" placeholder="Monto"></div>
+      <div class="field veh-extra"><label>Suma asegurada</label><input type="number" step="0.01" id="mVehSumaAsegurada" style="width:100%;" value="${escHTML(v.vehSumaAsegurada||'')}" placeholder="Monto"></div>
     </div>
     </div>
+    <div class="veh-extra">
     <div class="field"><label style="display:flex;align-items:center;gap:6px;font-weight:400;"><input type="checkbox" id="mVehEndosado" ${v.vehEndosado?'checked':''}> Vehículo endosado (banco / fondo colectivo)</label></div>
     <div class="field-row" id="mFilaVehEndosado" style="align-items:flex-end;${v.vehEndosado?'':'display:none;'}">
       <div class="field"><label>Entidad endosataria</label><select id="mVehEntidadEndosataria" style="width:100%;">
@@ -262,6 +271,7 @@ function modalVenta(){
       <div class="field" id="mFilaVehOtraEntidad" style="${v.vehEntidadEndosataria==='Otro banco / entidad'?'':'display:none;'}"><label>Nombre de la entidad</label><input type="text" id="mVehOtraEntidad" style="width:100%;" value="${escHTML(v.vehOtraEntidad||'')}" placeholder="Escribe el nombre"></div>
     </div>
     <div class="field"><label style="display:flex;align-items:center;gap:6px;font-weight:400;"><input type="checkbox" id="mVehGPS" ${v.vehGPS?'checked':''}> El vehículo cuenta con GPS instalado</label></div>
+    </div>
     </div>
 
     <div class="divider" id="mDividerSoat" style="${v.tipoProducto==='seguros_vehiculares'?'':'display:none;'}"></div>
@@ -426,7 +436,10 @@ function modalVenta(){
     <div class="modal-actions">
       ${editing.id && !esEjecutivaSesion() ? `<button class="btn btn-danger-ghost" id="mDelete">Eliminar venta</button>` : ''}
       <button class="btn" id="mCancel">Cancelar</button>
-      <button class="btn btn-primary" id="mSave">Guardar</button>
+      <span style="flex:1;"></span>
+      <button type="button" class="btn" id="mPasoAnterior">← Anterior</button>
+      <button type="button" class="btn" id="mPasoSiguiente">Siguiente →</button>
+      <button class="btn btn-primary" id="mSave">${editing.id ? 'Guardar' : 'Revisar y guardar'}</button>
     </div>
   </div></div>`;
 }

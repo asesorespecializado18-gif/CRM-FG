@@ -6,6 +6,7 @@ Revisan que las funciones clave sigan funcionando después de cada cambio:
 |---|---|
 | `comisiones.test.mjs` | Prima neta, comisión del asesor, comisión FG, utilidad, conversión a soles, pagos de comisión sin duplicados, cobrado por mes |
 | `ventas.test.mjs` | Guardar una venta nueva con el formulario, abrir y guardar ventas existentes sin perder datos, datos que no están en las listas, validaciones, comisión de monto fijo, renovar una póliza, semáforo de vigencia |
+| `venta-pasos.test.mjs` | Venta en pasos: elegir PDF o a mano, barra de avance, campos de SOAT, asegurados de salud, resumen antes de guardar, aviso de placa repetida y resaltado de la IA |
 | `clientes.test.mjs` | Guardar clientes sin perder datos, registrar un cliente nuevo, fecha de alta y Ley 29733, documento repetido |
 | `documentos.test.mjs` | DNI, RUC y Carné de Extranjería |
 
