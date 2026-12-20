@@ -33,6 +33,7 @@ render = function(){
 };
 
 function configurarPWA(){
+  const logoMenu = document.getElementById('logoMenu'); if(logoMenu) logoMenu.src = LOGO_ICON; // logo del menú lateral
   try{
     const manifest = {
       id: '/CRM-FG/',

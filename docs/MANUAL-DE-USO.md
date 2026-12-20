@@ -38,7 +38,7 @@ Manual corto para el equipo de FG Seguros. El CRM se abre en el navegador (compu
 
 ### Renovar una póliza
 **Vigencias y Renovaciones** › botón **Generar renovación** en la póliza que vence. Se abre la venta ya llenada (cliente, vehículo, aseguradora) con la vigencia del año siguiente. Cambie la prima si cambió y guarde. La póliza anterior queda como **Renovada**.
-La **Mesa de renovaciones** muestra las que vencen pronto y su seguimiento.
+La **Mesa de renovaciones** muestra las que vencen pronto y su seguimiento. Está en el menú **Vigencias y Renovaciones**, como pestaña de arriba.
 
 ### Siniestros
 **Siniestros › + Registrar siniestro**: cliente, póliza, fecha del aviso y observación. Cada cambio de estado queda en la bitácora.
@@ -58,11 +58,12 @@ Menú lateral › **📋 Historial de auditoría**: quién creó, editó o elimi
   - **Registrar cobro** abre los pagos con el saldo ya escrito. Si Alta ya no pagará más, **Dar por cobrado** cierra la venta con el motivo de la diferencia (se puede reabrir).
   - Los días sin cobrar se cuentan desde el inicio de vigencia o, si ya pagó una parte, desde el último pago.
   - **Diferencias entre lo que pagó Alta y lo esperado**: ventas que no cuadran, por aseguradora, para reclamar o corregir la tasa.
-- **Pago de comisiones**: lo que se debe a cada asesor. El % del asesor se calcula sobre la comisión 100 %, pero sale de la parte de FG: nunca puede ser mayor que el % de FG (máximo 70 %). Ejemplo: comisión US$ 200, FG recibe 70 % = US$ 140, asesor 50 % de 200 = US$ 100, a FG le quedan US$ 40.
+- **Pago de comisiones** (menú **Comisiones**, pestaña «Pago a asesores»): lo que se debe a cada asesor. El % del asesor se calcula sobre la comisión 100 %, pero sale de la parte de FG: nunca puede ser mayor que el % de FG (máximo 70 %). Ejemplo: comisión US$ 200, FG recibe 70 % = US$ 140, asesor 50 % de 200 = US$ 100, a FG le quedan US$ 40.
 - **Reportes**: reporte mensual (ventas, comisiones, renovaciones y siniestros) y cartera por aseguradora y ramo, en PDF o Excel.
 
 ## 4. Si algo sale mal
 
+- **Menú ordenado**: «Vigencias y Renovaciones» incluye la Mesa de renovaciones; «Cobranzas y mensajes» incluye Mensajes por grupo; «Comisiones» incluye el Pago a asesores. Se cambia con las pestañas de arriba de cada pantalla.
 - **Borré algo por error**: menú lateral › **🗑 Papelera**. Se puede restaurar durante 30 días (los PDF adjuntos se borran al momento).
 - **Necesito volver a una versión anterior de todo**: **☁ Respaldos automáticos** (solo administrador). Además, cada domingo en la noche llega por correo un respaldo completo.
 - **El CRM no carga o no guarda**: revise el internet y recargue la página. El indicador de nube arriba dice si los datos se guardaron.

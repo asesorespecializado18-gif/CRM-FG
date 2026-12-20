@@ -35,7 +35,6 @@ test('utilidad de la empresa = comisión FG − comisión del asesor', async () 
 test('ventas en dólares se pasan a soles con el tipo de cambio del CRM', async () => {
   await app.crm('state.tipoCambio = 3.75; true');
   cerca(await app.crm(`comisionTotalSoles({ moneda:'USD', comisionTotal:240 })`), 900, 'comisión total');
-  cerca(await app.crm(`comisionFGSoles({ moneda:'USD', comisionTotal:240, porcentajeFG:70 })`), 630, 'comisión FG');
   cerca(await app.crm(`comisionAsesorSoles({ moneda:'USD', comisionTotal:240, tipoComisionAsesor:'fijo', valorComisionAsesor:50 })`), 187.5, 'comisión asesor');
   cerca(await app.crm(`comisionTotalSoles({ moneda:'PEN', comisionTotal:150 })`), 150, 'soles sin cambio');
 });

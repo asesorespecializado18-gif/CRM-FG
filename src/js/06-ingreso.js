@@ -114,6 +114,20 @@ function renderDiferido(clave, antes, ms){
   renderDiferido[clave] = setTimeout(()=>{ if(antes) antes(); render(); }, ms==null ? 250 : ms);
 }
 
+// Menú ordenado: pantallas del mismo tema quedan bajo una sola opción del menú, con pestañas arriba.
+// Cada pantalla conserva su nombre interno (tab), así que los enlaces y atajos que ya existían siguen funcionando.
+const GRUPOS_PESTANAS = [
+  [['polizas','📄 Vigencias y renovaciones'], ['mesa_renovaciones','🔁 Mesa de renovaciones']],
+  [['cobro_comisiones','④ Cobro de comisiones'], ['pago_comisiones','⑤ Pago a asesores']],
+  [['cobranzas','💰 Cobranzas'], ['mensajes_grupo','📲 Mensajes por grupo']],
+];
+function grupoDePestana(t){ return GRUPOS_PESTANAS.find(g=> g.some(([id])=> id===t)) || null; }
+function barraSubpestanas(t){
+  const g = grupoDePestana(t);
+  if(!g) return '';
+  return `<div class="subpestanas" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;">${g.map(([id, label])=>
+    `<button class="btn ${id===t?'btn-primary':'btn-ghost'} btn-sm" data-subpestana="${id}">${label}</button>`).join('')}</div>`;
+}
 function render(){
   const focoPrevio = capturarFoco();
   applyTheme();
@@ -121,7 +135,7 @@ function render(){
   const TABS_SOLO_ADMIN = ['dashboard','asesores','cobro_comisiones','pago_comisiones','alto_valor','reportes'];
   if(esEjecutivaSesion() && TABS_SOLO_ADMIN.includes(tab)) tab = 'inicio_ejecutiva';
   else if(esAsesorSesion() && (TABS_SOLO_ADMIN.includes(tab) || tab==='soat')) tab = 'clientes';
-  document.querySelectorAll('#crm-app .nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab===tab || (b.dataset.tab==='ventas_seguros' && tab==='ventas_oncologicos')));
+  document.querySelectorAll('#crm-app .nav-btn').forEach(b => { const g = grupoDePestana(tab); b.classList.toggle('active', b.dataset.tab===tab || (b.dataset.tab==='ventas_seguros' && tab==='ventas_oncologicos') || !!(g && g.some(([id])=> id===b.dataset.tab))); });
   if(tab!=='bitacora360') b360Datos._c = null; // al volver a la pestaña se recalcula con los datos al día
   const el = document.getElementById('main-view');
   if(tab==='dashboard') el.innerHTML = viewDashboard();
@@ -144,6 +158,11 @@ function render(){
   else if(tab==='asesores') el.innerHTML = viewAsesores();
   else if(tab==='reportes') el.innerHTML = viewReportes();
   else if(tab==='clientes') el.innerHTML = fichaClienteId ? viewFichaCliente(fichaClienteId) : viewClientes();
+  const barra = barraSubpestanas(tab);
+  if(barra){
+    el.insertAdjacentHTML('afterbegin', barra);
+    el.querySelectorAll('[data-subpestana]').forEach(b=> b.onclick = () => { tab = b.dataset.subpestana; render(); });
+  }
   wireCommon();
   if(tab==='dashboard') drawDashboardCharts();
   if(editing) openModal();

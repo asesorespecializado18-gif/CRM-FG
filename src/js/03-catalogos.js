@@ -683,7 +683,6 @@ function sincronizarEstadoCobro(v){
 function comisionEmpresa(v){ return comisionFG(v) - comisionAsesor(v); }
 function comisionTotalSoles(v){ return v.moneda==='USD' ? (Number(v.comisionTotal)||0)*(Number(state.tipoCambio)||1) : (Number(v.comisionTotal)||0); }
 function comisionAsesorSoles(v){ return v.moneda==='USD' ? comisionAsesor(v)*(Number(state.tipoCambio)||1) : comisionAsesor(v); }
-function comisionFGSoles(v){ return v.moneda==='USD' ? comisionFG(v)*(Number(state.tipoCambio)||1) : comisionFG(v); }
 function resumenComisiones(ventas){
   let asesorPEN=0, asesorUSD=0, fgPEN=0, fgUSD=0;
   ventas.forEach(v=>{

@@ -135,7 +135,7 @@ async function load(opts){
     }
   }catch(e){ console.error('No se pudo cargar', e); }
   if(opts && opts.sinRender) return;
-  if(!nubeSinPermiso && !fbAuth) seedIfEmpty(); // con inicio de sesión de Firebase nunca se crean datos de ejemplo
+  if(!Array.isArray(state.ejecutivas)) state.ejecutivas = []; // base vacía: que Asesores abra igual
   checkAuthAndRender();
 }
 document.addEventListener('keydown', (e) => {
@@ -454,31 +454,5 @@ function save(inmediato){
   };
   if(inmediato) return ejecutar();
   saveTimer = setTimeout(ejecutar, 250);
-}
-
-function seedIfEmpty(){
-  if(state.clientes.length || state.asesores.length || state.ventas.length) return;
-  const a1 = { id: uid(), nombre:'Rocío Medina', telefono:'999 111 222', email:'', activo:true };
-  const a2 = { id: uid(), nombre:'Jhonny Paredes', telefono:'999 333 444', email:'', activo:true };
-  const c1 = { id: uid(), nombre:'Textiles Andinos SAC', documento:'20481234567', direccion:'Av. Argentina 1234, Lima', ciudad:'Lima', celular1:'', celular2:'', email:'', personaContacto:'' };
-  const c2 = { id: uid(), nombre:'María Elena Vargas', documento:'45678912', direccion:'', ciudad:'', celular1:'', celular2:'', email:'', personaContacto:'' };
-  state.asesores = [a1,a2];
-  state.clientes = [c1,c2];
-  state.oficinas = ['Oficina Principal'];
-  const now = new Date();
-  const iso = (mOffset, day=12) => new Date(now.getFullYear(), now.getMonth()+mOffset, day).toISOString().slice(0,10);
-
-  const mk = (over) => Object.assign({ id:uid(), tipoVenta:'nueva', estadoVenta:'emitida', estadoComision:'pendiente', fechaPagoComision:'', notas:'', moneda:'PEN', oficina:'Oficina Principal' }, over);
-
-  const v1PrimaBruta = 1500; const v1PrimaNeta = calcPrimaNeta(v1PrimaBruta); const v1PctAseguradora = 18;
-  const v1 = mk({ folio: ++state.folioVenta, clienteId:c1.id, asesorId:a1.id, aseguradora:'Rímac Seguros', tipoProducto:'seguros_vehiculares', fechaVenta: iso(-2), vigenciaInicio: iso(-2), vigenciaFin: addYears(iso(-2),1), primaBruta:v1PrimaBruta, primaNeta:v1PrimaNeta, porcentajeComisionAseguradora:v1PctAseguradora, comisionTotal: Math.round(v1PrimaNeta*v1PctAseguradora/100*100)/100, moneda:'USD', tipoComisionAsesor:'porcentaje', valorComisionAsesor:40, estadoComision:'pagada', fechaPagoComision: iso(-2,20) });
-  const v2 = mk({ folio: ++state.folioVenta, clienteId:c2.id, asesorId:a2.id, aseguradora:'Oncosalud', tipoProducto:'onco_clasico_pro', fechaVenta: iso(-1), comisionTotal:180, tipoComisionAsesor:'fijo', valorComisionAsesor:120 });
-  const v3PrimaBruta = 850; const v3PrimaNeta = calcPrimaNeta(v3PrimaBruta); const v3Pct = 42;
-  const v3 = mk({ folio: ++state.folioVenta, clienteId:c1.id, asesorId:a1.id, aseguradora:'Pacífico Seguros', tipoProducto:'salud', fechaVenta: iso(0), vigenciaInicio: iso(0), vigenciaFin: addYears(iso(0),1), primaBruta:v3PrimaBruta, primaNeta:v3PrimaNeta, porcentajeComisionAseguradora:v3Pct, comisionTotal: Math.round(v3PrimaNeta*v3Pct/100*100)/100, tipoComisionAsesor:'porcentaje', valorComisionAsesor:35, tipoVenta:'renovacion' });
-  const v4PrimaBruta = 1200; const v4PrimaNeta = calcPrimaNeta(v4PrimaBruta); const v4Pct = 25;
-  const v4 = mk({ folio: ++state.folioVenta, clienteId:c2.id, asesorId:null, aseguradora:'Insur', tipoProducto:'cartas_fianza', fechaVenta: iso(0,3), vigenciaInicio: iso(0,3), vigenciaFin: addYears(iso(0,3),1), primaBruta:v4PrimaBruta, primaNeta:v4PrimaNeta, porcentajeComisionAseguradora:v4Pct, comisionTotal: Math.round(v4PrimaNeta*v4Pct/100*100)/100, tipoComisionAsesor:'ninguna', valorComisionAsesor:0, estadoComision:'pagada', fechaPagoComision: iso(0,4) });
-  const v5 = mk({ folio: ++state.folioVenta, clienteId:c1.id, asesorId:null, tipoProducto:'asesoria_contable', fechaVenta: iso(0,8), comisionTotal:300, tipoComisionAsesor:'ninguna', valorComisionAsesor:0, estadoComision:'pagada', fechaPagoComision: iso(0,8) });
-  state.ventas = [v1,v2,v3,v4,v5];
-  state.metas = { general: 10, porAsesor: { [a1.id]: 6, [a2.id]: 4 } };
 }
 
