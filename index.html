@@ -4956,6 +4956,7 @@ function setEstadoComision(id, estado){
 let filtroPolEstado='todas', filtroPolTexto='', filtroPolMesAnio='';
 let calendarioRenovAnio = String(new Date().getFullYear());
 let filtroPolAseguradora = 'todas', filtroPolProducto = 'todos', filtroPolOrdenCampo = 'vigencia', filtroPolOrdenDir = 'asc', filtroPolPagina = 1;
+let filtroPolNivel = 'todos';
 let filtroCarteraEtapa = 'todas', filtroCarteraMotivo = 'todos', filtroCarteraTexto = '';
 const POLIZAS_POR_PAGINA = 50;
 function viewPolizas(){
@@ -4982,6 +4983,7 @@ function viewPolizas(){
   if(filtroPolMesAnio) rows = rows.filter(v=> ventaActiva(v) && (v.vigenciaFin||'').slice(0,7)===filtroPolMesAnio);
   if(filtroPolAseguradora!=='todas') rows = rows.filter(v=>v.aseguradora===filtroPolAseguradora);
   if(filtroPolProducto!=='todos') rows = rows.filter(v=>v.tipoProducto===filtroPolProducto);
+  if(filtroPolNivel!=='todos') rows = rows.filter(v=> clientePasaNivel(v.clienteId, filtroPolNivel));
 
   const dir = filtroPolOrdenDir==='asc' ? 1 : -1;
   const nombreCliente = v => { const c = state.clientes.find(c=>c.id===v.clienteId); return c?c.nombre.toLowerCase():''; };
@@ -5081,6 +5083,7 @@ function viewPolizas(){
         <option value="vencidas" ${filtroPolEstado==='vencidas'?'selected':''}>Vencidas</option>
         <option value="anuladas" ${filtroPolEstado==='anuladas'?'selected':''}>Anuladas</option>
       </select>
+      ${selectNivelCliente('fPolNivel', filtroPolNivel)}
     </div>
     <div class="hint" style="margin-bottom:8px;">Mostrando ${rows.length===0?0:inicioPag+1}–${Math.min(inicioPag+POLIZAS_POR_PAGINA, rows.length)} de ${rows.length} póliza(s).</div>
     <div class="card" style="padding:0;">
@@ -5106,7 +5109,7 @@ function viewPolizas(){
               : fmtDual(v);
             return `<tr>
               <td class="folio">${v.numeroPoliza}${(()=>{ const ends = endososDe(v.id); return ends.length ? `<div><span class="pill pill-gray" title="${ends.map(e=>`${e.endosoNumero?'N° '+e.endosoNumero+' · ':''}${fmtDate(e.fechaVenta)}${e.endosoDescripcion?' · '+e.endosoDescripcion:''}`).join('\n').replace(/"/g,'&quot;')}">📎 ${ends.length} endoso${ends.length>1?'s':''}</span></div>` : ''; })()}</td>
-              <td>${cli?cli.nombre:'—'}</td>
+              <td>${cli?cli.nombre:'—'}${cli?` ${pillNivelCliente(cli.id)}`:''}</td>
               <td>${v.aseguradora||'—'}</td>
               <td>${prodLabel(v.tipoProducto)}${requisitosControlados(v) && requisitosFaltantes(v).length ? `<div><span class="pill pill-red" title="Requisito pendiente al emitir">⚠ Falta ${requisitosFaltantes(v).map(k=>REQUISITOS_EMISION[k].corto).join(' y ')}</span></div>` : ''}</td>
               <td class="num">${celdaComisionPol}</td>
@@ -5139,6 +5142,7 @@ function wirePolizas(){
   const btnClave = document.getElementById('btnClaveIA'); if(btnClave) btnClave.onclick = cambiarClaveIA;
   document.querySelectorAll('[data-edit-venta]').forEach(b=> b.onclick = () => { editing={type:'venta', id:b.dataset.editVenta}; render(); });
   const e1 = document.getElementById('fPolEstado'); if(e1) e1.onchange = e=>{ filtroPolEstado=e.target.value; filtroPolPagina=1; render(); };
+  const fNiv = document.getElementById('fPolNivel'); if(fNiv) fNiv.onchange = e=>{ filtroPolNivel=e.target.value; filtroPolPagina=1; render(); };
   const fTexto = document.getElementById('fPolTexto'); if(fTexto) fTexto.oninput = e=>{ filtroPolTexto=e.target.value; filtroPolPagina=1; renderDiferido('polizas'); };
   const fAsegCal = document.getElementById('fPolAseguradoraCal'); if(fAsegCal) fAsegCal.onchange = e=>{ filtroPolAseguradora=e.target.value; filtroPolPagina=1; render(); };
   const fProdCal = document.getElementById('fPolProductoCal'); if(fProdCal) fProdCal.onchange = e=>{ filtroPolProducto=e.target.value; filtroPolPagina=1; render(); };
@@ -5310,7 +5314,7 @@ function wirePolizas(){
 }
 
 // ================= COBRANZAS =================
-let filtroCobranzaDias = 'todas', filtroCobranzaTexto = '';
+let filtroCobranzaDias = 'todas', filtroCobranzaTexto = '', filtroCobranzaNivel = 'todos';
 function ventaConCuota(v){ return v.formaPago==='cupones' || v.formaPago==='debito_automatico'; }
 // Cuotas del cronograma que ya vencieron y no están marcadas como pagadas (igual que el correo de alertas).
 // Si la venta no tiene cronograma con cuotas pendientes, se usa "Próxima cuota" como antes.
@@ -5341,7 +5345,7 @@ function mensajeCobranza(v, cli){
   return `Estimado(a) ${cli?cli.nombre:'cliente'},\n\nLe recordamos que tiene una cuota pendiente de pago de su póliza ${v.numeroPoliza||''} (${prodLabel(v.tipoProducto)}${v.aseguradora?' - '+v.aseguradora:''}), vencida hace ${diasAtrasoVenta(v)} día(s).\n\nPor favor regularice a la brevedad para evitar la pérdida de cobertura.\n\nQuedamos atentos.`;
 }
 function viewCobranzas(){
-  let atrasadas = misVentas(state.ventas).filter(v=> ventaSeguroActiva(v) && estaAtrasada(v));
+  let atrasadas = misVentas(state.ventas).filter(v=> ventaSeguroActiva(v) && estaAtrasada(v) && clientePasaNivel(v.clienteId, filtroCobranzaNivel));
   if(filtroCobranzaTexto){
     const texto = filtroCobranzaTexto.toLowerCase();
     atrasadas = atrasadas.filter(v=>{
@@ -5390,6 +5394,7 @@ function viewCobranzas(){
         <option value="15" ${filtroCobranzaDias==='15'?'selected':''}>15 a 29 días</option>
         <option value="30" ${filtroCobranzaDias==='30'?'selected':''}>30 días o más</option>
       </select>
+      ${selectNivelCliente('fCobranzaNivel', filtroCobranzaNivel)}
       <input type="text" id="fCobranzaTexto" placeholder="Buscar por cliente" value="${filtroCobranzaTexto}" style="min-width:200px;">
     </div>
     <div class="card" style="padding:10px 16px;margin-bottom:16px;font-size:13px;">Monto aproximado en cobranza (cuota pendiente): <b class="num">${fmtMoney(totalMontoPEN)}</b> · <b class="num">${fmtUSD(totalMontoUSD)}</b> — ${rows.length} póliza(s)</div>
@@ -5402,7 +5407,7 @@ function viewCobranzas(){
             const dias = diasAtrasoVenta(v);
             const colorPill = dias>=30 ? 'pill-red' : dias>=15 ? 'pill-gold' : 'pill-gray';
             return `<tr>
-              <td>${cli?cli.nombre:'—'}</td>
+              <td>${cli?cli.nombre:'—'}${cli?` ${pillNivelCliente(cli.id)}`:''}</td>
               <td>${cli?(cli.celular1||cli.telefono||'—'):'—'}</td>
               <td>${v.numeroPoliza||'—'}</td>
               <td>${v.aseguradora||'—'}</td>
@@ -5422,6 +5427,7 @@ function wireCobranzas(){
     abrirFormGestion(null, { clienteId: v.clienteId, ventaId: v.id, aseguradora: v.aseguradora||'', numeroPoliza: v.numeroPoliza||'', tipoSeguro: v.tipoProducto||'', area: b.dataset.gestionArea||'Cobranzas' }); });
   document.querySelectorAll('[data-bucket]').forEach(el=> el.onclick = () => { filtroCobranzaDias = el.dataset.bucket; render(); });
   const fd = document.getElementById('fCobranzaDias'); if(fd) fd.onchange = e=>{ filtroCobranzaDias=e.target.value; render(); };
+  const fNivC = document.getElementById('fCobranzaNivel'); if(fNivC) fNivC.onchange = e=>{ filtroCobranzaNivel=e.target.value; render(); };
   const ft = document.getElementById('fCobranzaTexto'); if(ft) ft.oninput = e=>{ filtroCobranzaTexto=e.target.value; renderDiferido('cobranzas'); };
   document.querySelectorAll('[data-edit-venta]').forEach(b=> b.onclick = () => { editing={type:'venta', id:b.dataset.editVenta}; render(); });
   document.querySelectorAll('[data-wa-cobranza]').forEach(b=> b.onclick = () => {
@@ -5432,7 +5438,7 @@ function wireCobranzas(){
     registrarGestionRapida({ ventaId: v.id, area:'Cobranzas', accion:'WhatsApp de cobranza enviado', resultado:'Recordatorio de cuota pendiente' }); save(); render();
   });
   const btnMasivo = document.getElementById('btnEnviarRecordatoriosMasivo'); if(btnMasivo) btnMasivo.onclick = () => {
-    let atrasadasM = misVentas(state.ventas).filter(v=> ventaSeguroActiva(v) && estaAtrasada(v));
+    let atrasadasM = misVentas(state.ventas).filter(v=> ventaSeguroActiva(v) && estaAtrasada(v) && clientePasaNivel(v.clienteId, filtroCobranzaNivel));
     if(filtroCobranzaTexto){
       const texto = filtroCobranzaTexto.toLowerCase();
       atrasadasM = atrasadasM.filter(v=>{ const cli = state.clientes.find(c=>c.id===v.clienteId); return cli && cli.nombre && cli.nombre.toLowerCase().includes(texto); });
@@ -7544,7 +7550,7 @@ function viewSeguimiento(){
 const MESA_ETAPAS = ['', 'avisado', 'cotizando', 'propuesta', 'confirma'];
 const MESA_HITOS = [ { dias:30, rango:4, falta:'A 30 días el cliente ya debería haber aceptado' }, { dias:60, rango:3, falta:'A 60 días la propuesta ya debería estar enviada' }, { dias:90, rango:1, falta:'A 90 días ya se debería haber avisado o pedido la renovación' } ];
 const MOTIVOS_NO_RENUEVA = ['Precio', 'Se fue con otro corredor', 'Se fue a otra aseguradora directo', 'Vendió el vehículo / ya no lo necesita', 'La aseguradora no renueva (siniestralidad)', 'No respondió', 'Problemas de pago', 'Otro'];
-let filtroMesaVentana = 'todas', filtroMesaBusqueda = '', filtroMesaAseg = '';
+let filtroMesaVentana = 'todas', filtroMesaBusqueda = '', filtroMesaAseg = '', filtroMesaNivel = 'todos';
 function mesaPrimaUSD(v){ const p = Number(v.primaBruta)||Number(v.primaNeta)||0; return v.moneda==='USD' ? p : p / (Number(state.tipoCambio)||3.75); }
 function mesaRenovaciones(){
   const hoy = todayISO();
@@ -7963,7 +7969,7 @@ function viewMesaRenovaciones(){
   const q = filtroMesaBusqueda.trim().toLowerCase();
   const cliDe = v => state.clientes.find(c=>c.id===v.clienteId);
   const enVentana = x => filtroMesaVentana==='todas' ? true : filtroMesaVentana==='vencidas' ? x.dias<0 : filtroMesaVentana==='proximas' ? x.dias>=0 : filtroMesaVentana==='30' ? (x.dias>=0 && x.dias<=30) : filtroMesaVentana==='60' ? (x.dias>30 && x.dias<=60) : filtroMesaVentana==='90' ? (x.dias>60 && x.dias<=90) : filtroMesaVentana==='atrasadas' ? x.atrasada : true;
-  const visibles = todas.filter(x=> enVentana(x) && (!filtroMesaAseg || (x.v.aseguradora||'')===filtroMesaAseg) && (!q || `${(cliDe(x.v)||{}).nombre||''} ${x.v.numeroPoliza||''} ${x.v.vehPlaca||''} ${prodLabel(x.v.tipoProducto)} ${x.v.aseguradora||''}`.toLowerCase().includes(q)));
+  const visibles = todas.filter(x=> enVentana(x) && (!filtroMesaAseg || (x.v.aseguradora||'')===filtroMesaAseg) && clientePasaNivel(x.v.clienteId, filtroMesaNivel) && (!q || `${(cliDe(x.v)||{}).nombre||''} ${x.v.numeroPoliza||''} ${x.v.vehPlaca||''} ${prodLabel(x.v.tipoProducto)} ${x.v.aseguradora||''}`.toLowerCase().includes(q)));
   const abiertas = todas.filter(x=> !x.cerrada);
   const prox90 = abiertas.filter(x=> x.dias>=0), riesgo30 = abiertas.filter(x=> x.dias>=0 && x.dias<=30 && x.estado!=='confirma');
   const vencidas = abiertas.filter(x=> x.dias<0), atrasadas = abiertas.filter(x=> x.atrasada);
@@ -7983,6 +7989,7 @@ function viewMesaRenovaciones(){
         ${cli?`<a href="#" data-ficha-cliente="${cli.id}" style="color:var(--primary);font-weight:600;font-size:13px;">${cli.nombre}</a>`:'<b>—</b>'}
         ${pillDias(x.dias)}
       </div>
+      ${cli && verNivelesCliente() && (nivelCliente(cli.id).nivel!=='menos' || nivelCliente(cli.id).recurrente) ? `<div style="margin-top:4px;font-size:11.5px;">${pillNivelCliente(cli.id)}</div>` : ''}
       <div class="hint">${prodLabel(v.tipoProducto)} · ${v.aseguradora||''}${v.vehPlaca?' · '+v.vehPlaca:''}</div>
       <div class="hint">${folioV(v.folio)}${v.numeroPoliza?' · '+v.numeroPoliza:''} · vence ${fmtDate(v.vigenciaFin)}${prima?' · '+fmtMonedaVal(prima, v.moneda):''}</div>
       ${propuesta}
@@ -8012,6 +8019,7 @@ function viewMesaRenovaciones(){
     <div class="toolbar" style="flex-wrap:wrap;gap:6px;">
       ${[['todas','Todas'],['proximas','Próximas 90 días'],['vencidas','Vencidas'],['30','0–30 días'],['60','31–60 días'],['90','61–90 días'],['atrasadas','Atrasadas']].map(([k,l])=>`<button class="btn ${filtroMesaVentana===k?'btn-primary':'btn-ghost'} btn-sm" data-mesa-ventana="${k}">${l}</button>`).join('')}
       <select id="mesaAseg" style="font-size:13px;"><option value="">Todas las aseguradoras</option>${asegs.map(a=>`<option ${filtroMesaAseg===a?'selected':''}>${a}</option>`).join('')}</select>
+      ${selectNivelCliente('mesaNivel', filtroMesaNivel).replace('<select ', '<select style="font-size:13px;" ')}
       <input type="text" id="mesaBuscar" placeholder="Buscar cliente, póliza o placa…" value="${filtroMesaBusqueda.replace(/"/g,'&quot;')}" style="min-width:220px;">
     </div>
     <div style="display:flex;gap:12px;overflow-x:auto;padding-bottom:10px;align-items:flex-start;">
@@ -8073,6 +8081,7 @@ function abrirMesaActualizar(v){
 function wireMesaRenovaciones(){
   document.querySelectorAll('[data-mesa-ventana]').forEach(b=> b.onclick = ()=>{ filtroMesaVentana = b.dataset.mesaVentana; render(); });
   const aseg = document.getElementById('mesaAseg'); if(aseg) aseg.onchange = ()=>{ filtroMesaAseg = aseg.value; render(); };
+  const mNiv = document.getElementById('mesaNivel'); if(mNiv) mNiv.onchange = ()=>{ filtroMesaNivel = mNiv.value; render(); };
   const bus = document.getElementById('mesaBuscar');
   if(bus) bus.oninput = ()=>{ filtroMesaBusqueda = bus.value; clearTimeout(wireMesaRenovaciones._t); wireMesaRenovaciones._t = setTimeout(()=>{ render(); const b2 = document.getElementById('mesaBuscar'); if(b2){ b2.focus(); b2.setSelectionRange(b2.value.length, b2.value.length); } }, 250); };
   document.querySelectorAll('#main-view [data-ficha-cliente]').forEach(a=> a.onclick = e=>{ e.preventDefault(); fichaClienteId = a.dataset.fichaCliente; tab = 'clientes'; render(); });
@@ -9139,8 +9148,103 @@ function wireAltoValor(){
   };
 }
 
+
+// ================= NIVEL DEL CLIENTE (💎 🥇 🥈 🥉 ⚪) =================
+// Según lo que Alta le pagó a FG por ese cliente (pagos de comisión registrados en las ventas).
+// Nivel = la comisión más alta que el cliente dejó en UN mes de los últimos 12 meses, en US$.
+// Soles y dólares se guardan por separado; solo para comparar con los límites, los soles se pasan a dólares al tipo de cambio del CRM.
+// ⭐ = paga casi todos los meses (cobros en 6 meses distintos o más: SCTR, Vida Ley…).
+// No guarda nada: se calcula cada vez con los datos al día.
+const NIVELES_CLIENTE = [
+  { id:'diamante', icono:'💎', nombre:'Diamante', min:400, rango:'más de US$ 400 al mes', color:'#D9F4FB', borde:'#5BB8CF' },
+  { id:'oro',      icono:'🥇', nombre:'Oro',      min:300, rango:'US$ 300 a 400 al mes',  color:'#FFF1C2', borde:'#C99A1E' },
+  { id:'plata',    icono:'🥈', nombre:'Plata',    min:150, rango:'US$ 150 a 300 al mes',  color:'#ECEDEE', borde:'#8D9399' },
+  { id:'bronce',   icono:'🥉', nombre:'Bronce',   min:100, rango:'US$ 100 a 150 al mes',  color:'#F8DCC8', borde:'#B87245' },
+  { id:'menos',    icono:'⚪', nombre:'Menos de 100', min:-Infinity, rango:'US$ 100 o menos al mes', color:'', borde:'' },
+];
+const MESES_RECURRENTE = 6;
+function nivelPorMonto(usd){ return NIVELES_CLIENTE.find(n=> usd > n.min) || NIVELES_CLIENTE[NIVELES_CLIENTE.length-1]; }
+function verNivelesCliente(){ return !esAsesorSesion(); } // el asesor no ve lo que cobra FG
+let _nivelesCache = { clave:null, datos:null };
+function nivelesClientes(){
+  const hoy = todayISO();
+  const tc = Number(state.tipoCambio)||3.75;
+  const clave = [state.ventas.length, state.ventas.reduce((s,v)=> s + pagosDe(v).length, 0), hoy, tc, state.ventas.reduce((s,v)=> s + (Number(v.comisionTotal)||0), 0).toFixed(2)].join('|');
+  if(_nivelesCache.clave===clave) return _nivelesCache.datos;
+  const { desde } = rangoPeriodoAV('12m');
+  const porCliente = {};
+  const sumar = (cid, fecha, moneda, monto)=>{
+    if(!cid || !fecha || fecha<desde || fecha>hoy || !monto) return;
+    const a = porCliente[cid] = porCliente[cid] || { meses:{}, PEN:0, USD:0 };
+    const m = a.meses[fecha.slice(0,7)] = a.meses[fecha.slice(0,7)] || { PEN:0, USD:0 };
+    const k = moneda==='USD' ? 'USD' : 'PEN';
+    m[k] += monto; a[k] += monto;
+  };
+  state.ventas.filter(v=> ventaActiva(v) && v.clienteId).forEach(v=>{
+    const pagos = pagosDe(v);
+    if(pagos.length) pagos.forEach(p=> sumar(v.clienteId, p.fecha||'', p.moneda||v.moneda, Number(p.monto)||0));
+    else if(estadoCobro(v)==='cobrado') sumar(v.clienteId, v.fechaCobroFG || v.fechaVenta || '', v.moneda, comisionFG(v));
+  });
+  const datos = {};
+  Object.entries(porCliente).forEach(([cid, a])=>{
+    let mesAlto = '', alto = 0, conPago = 0;
+    Object.entries(a.meses).forEach(([mes, m])=>{
+      const usd = m.USD + m.PEN/tc;
+      if(usd > 0.005) conPago++;
+      if(usd > alto){ alto = usd; mesAlto = mes; }
+    });
+    const n = nivelPorMonto(alto);
+    datos[cid] = { nivel:n.id, info:n, mesAlto, altoUSD:alto, altoMes: mesAlto ? a.meses[mesAlto] : { PEN:0, USD:0 }, PEN:a.PEN, USD:a.USD, mesesConPago:conPago, recurrente: conPago >= MESES_RECURRENTE };
+  });
+  _nivelesCache = { clave, datos };
+  return datos;
+}
+function nivelCliente(cid){
+  return nivelesClientes()[cid] || { nivel:'menos', info: NIVELES_CLIENTE[NIVELES_CLIENTE.length-1], mesAlto:'', altoUSD:0, altoMes:{PEN:0,USD:0}, PEN:0, USD:0, mesesConPago:0, recurrente:false };
+}
+function nombreMesCorto(ym){ const M=['ene','feb','mar','abr','may','jun','jul','ago','set','oct','nov','dic']; return ym ? M[Number(ym.slice(5,7))-1]+' '+ym.slice(0,4) : ''; }
+// Etiqueta corta para listas. En «Menos de 100» no se muestra nada (salvo ⭐) para no llenar la lista.
+function pillNivelCliente(cid, opciones){
+  if(!verNivelesCliente()) return '';
+  const d = nivelCliente(cid), n = d.info, siempre = opciones && opciones.siempre;
+  const detalle = d.mesAlto ? `Su mejor mes fue ${nombreMesCorto(d.mesAlto)}: ${[d.altoMes.USD>0.005?fmtUSD(d.altoMes.USD):'', d.altoMes.PEN>0.005?fmtMoney(d.altoMes.PEN):''].filter(Boolean).join(' + ')}` : 'Sin comisión cobrada en los últimos 12 meses';
+  const pill = (n.id!=='menos' || siempre) ? `<span class="pill" style="background:${n.color||'#F1F2F2'};border:1px solid ${n.borde||'var(--border)'};color:#2B2B2B;white-space:nowrap;" title="${escHTML(`Nivel ${n.nombre} (${n.rango}). ${detalle}.`)}">${n.icono} ${n.nombre}</span>` : '';
+  const estrella = d.recurrente ? ` <span class="pill pill-green" style="white-space:nowrap;" title="${escHTML(`Paga comisión casi todos los meses: cobros en ${d.mesesConPago} de los últimos 12 meses`)}">⭐ Paga cada mes</span>` : '';
+  return pill + estrella;
+}
+// Lista desplegable para filtrar por nivel (la usan Clientes, Vigencias y renovaciones, Mesa de renovaciones y Cobranzas)
+function selectNivelCliente(id, valor){
+  if(!verNivelesCliente()) return '';
+  return `<select id="${id}" title="Nivel según la comisión más alta que el cliente te dejó en un mes (últimos 12 meses)">
+    <option value="todos" ${valor==='todos'?'selected':''}>Todos los niveles</option>
+    <option value="alto" ${valor==='alto'?'selected':''}>💎🥇🥈🥉 Solo alto valor (más de US$ 100)</option>
+    ${NIVELES_CLIENTE.map(n=>`<option value="${n.id}" ${valor===n.id?'selected':''}>${n.icono} ${n.nombre} (${n.rango})</option>`).join('')}
+    <option value="recurrente" ${valor==='recurrente'?'selected':''}>⭐ Pagan cada mes</option>
+  </select>`;
+}
+function clientePasaNivel(cid, valor){
+  if(!valor || valor==='todos' || !verNivelesCliente()) return true;
+  const d = nivelCliente(cid);
+  if(valor==='alto') return d.nivel!=='menos';
+  if(valor==='recurrente') return d.recurrente;
+  return d.nivel===valor;
+}
+// Tarjeta para la ficha del cliente
+function tarjetaNivelCliente(cid){
+  const d = nivelCliente(cid), n = d.info;
+  const mejor = d.mesAlto ? [d.altoMes.USD>0.005?fmtUSD(d.altoMes.USD):'', d.altoMes.PEN>0.005?fmtMoney(d.altoMes.PEN):''].filter(Boolean).join(' + ') : '';
+  const total = [d.USD>0.005?fmtUSD(d.USD):'', d.PEN>0.005?fmtMoney(d.PEN):''].filter(Boolean).join(' + ');
+  return `<div class="card" style="${n.borde?`border-top:4px solid ${n.borde};background:${n.color};`:''}">
+    <div class="label">Nivel del cliente</div>
+    <div style="font-size:20px;font-weight:700;margin-top:4px;">${n.icono} ${n.nombre}</div>
+    <div class="hint">${n.rango}</div>
+    <div class="hint" style="margin-top:6px;">${d.mesAlto ? `Mejor mes: <b>${nombreMesCorto(d.mesAlto)}</b> · ${mejor}` : 'Sin comisión cobrada en los últimos 12 meses'}</div>
+    ${total ? `<div class="hint">Cobrado en 12 meses: ${total}</div>` : ''}
+    ${d.recurrente ? `<div style="margin-top:6px;"><span class="pill pill-green">⭐ Paga cada mes</span> <span class="hint">${d.mesesConPago} de 12 meses</span></div>` : ''}
+  </div>`;
+}
 // ================= CLIENTES =================
-let filtroClienteContacto='todos', filtroClienteEtiqueta='todas', filtroClienteTipo='todos', filtroClienteProducto='todos', filtroClienteAsesor='todos', filtroClienteValor='todos', filtroClienteBusqueda='', filtroClienteActividad='todos';
+let filtroClienteContacto='todos', filtroClienteEtiqueta='todas', filtroClienteTipo='todos', filtroClienteProducto='todos', filtroClienteAsesor='todos', filtroClienteValor='todos', filtroClienteBusqueda='', filtroClienteActividad='todos', filtroClienteNivel='todos';
 function valorHistoricoClientes(){
   const valorCliente = {};
   state.clientes.forEach(c=>{
@@ -9160,6 +9264,7 @@ function clientesFiltrados(){
   if(filtroClienteProducto!=='todos') listado = listado.filter(c=> state.ventas.some(v=>v.clienteId===c.id && v.tipoProducto===filtroClienteProducto));
   if(filtroClienteAsesor!=='todos') listado = listado.filter(c=> state.ventas.some(v=>v.clienteId===c.id && v.asesorId===filtroClienteAsesor));
   if(filtroClienteValor==='alto') listado = listado.filter(c=> valorCliente[c.id]>0 && valorCliente[c.id]>=umbral);
+  if(filtroClienteNivel!=='todos') listado = listado.filter(c=> clientePasaNivel(c.id, filtroClienteNivel));
   if(filtroClienteActividad==='activos') listado = listado.filter(c=> state.ventas.some(v=>v.clienteId===c.id && ventaActiva(v)));
   else if(filtroClienteActividad==='inactivos') listado = listado.filter(c=> !state.ventas.some(v=>v.clienteId===c.id && ventaActiva(v)));
   if(filtroClienteBusqueda.trim().length>=2){
@@ -9229,7 +9334,8 @@ function viewFichaCliente(id){
       <div style="font-weight:600;color:var(--danger);">⚠ Cliente en riesgo de fuga</div>
       <div style="font-size:13px;margin-top:4px;">Tiene ${polizasVencidasSinRenovar.length} póliza(s) vencida(s) hace más de 30 días sin renovar (${polizasVencidasSinRenovar.map(v=>prodLabel(v.tipoProducto)).join(', ')}). Contáctalo antes de que se vaya con otra compañía.</div>
     </div>` : ''}
-    <div class="grid" style="grid-template-columns:1fr 1fr 1fr;gap:16px;margin-bottom:16px;">
+    <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;margin-bottom:16px;">
+      ${verNivelesCliente() ? tarjetaNivelCliente(c.id) : ''}
       <div class="card"><div class="label">Estado de contacto</div><div style="margin-top:6px;"><span class="pill pill-gold">${est.label}</span></div></div>
       <div class="card"><div class="label">Etiquetas</div><div style="margin-top:6px;">${tagsHtml}</div></div>
       <div class="card"><div class="label">Comisión total generada</div><div class="value num" style="margin-top:4px;">${fmtMoney(comisionTotalGeneradaPEN)}</div>${comisionTotalGeneradaUSD ? `<div class="value num" style="margin-top:2px;font-size:14px;color:var(--ink-soft);">${fmtUSD(comisionTotalGeneradaUSD)}</div>` : ''}</div>
@@ -9458,7 +9564,7 @@ function viewClientes(){
   let listado = clientesFiltrados();
   const estadoInfo = id => ESTADOS_CONTACTO.find(e=>e.id===id) || ESTADOS_CONTACTO[0];
   const productosSeguro = todosLosProductos().filter(r=>r.categoria==='seguro');
-  const hayFiltroActivo = filtroClienteContacto!=='todos' || filtroClienteEtiqueta!=='todas' || filtroClienteTipo!=='todos' || filtroClienteProducto!=='todos' || filtroClienteAsesor!=='todos' || filtroClienteValor!=='todos' || filtroClienteActividad!=='todos';
+  const hayFiltroActivo = filtroClienteContacto!=='todos' || filtroClienteEtiqueta!=='todas' || filtroClienteTipo!=='todos' || filtroClienteProducto!=='todos' || filtroClienteAsesor!=='todos' || filtroClienteValor!=='todos' || filtroClienteActividad!=='todos' || (filtroClienteNivel!=='todos' && verNivelesCliente());
   return `
     <div class="page-head"><div><h1>Gestión de Clientes</h1><p>Tu cartera de clientes — ${misClientes.length} registrados</p></div><div style="display:flex;gap:8px;flex-wrap:wrap;">${esAsesorSesion() ? '' : `<button class="btn" id="btnCalidadDatos">🩺 Calidad de datos</button>`}${puedeDescargar() ? `<button class="btn" id="btnResumenCarteraPDF">📄 Resumen de cartera (PDF)</button>` : ''}${puedeCicloExcel() ? '<button class="btn" data-ciclo-excel="clientes" title="Descarga la bitácora en Excel, edítala y vuelve a subirla: verás los cambios antes de guardar">📊 Editar en Excel</button>' : ''}${puedeDescargar() ? `<button class="btn" id="btnExportClientes">${hayFiltroActivo ? 'Exportar filtrados (Excel)' : 'Exportar a Excel'}</button>` : ''}${(esAsesorSesion()||esEjecutivaSesion()) ? '' : '<button class="btn btn-danger-ghost" id="btnEliminarTodosClientes">🗑 Eliminar todos</button>'}<button class="btn btn-primary" id="btnNuevoCliente">+ Registrar cliente</button></div></div>
     <div style="margin-bottom:14px;"><input type="text" id="fClienteBusqueda" style="width:100%;max-width:420px;" placeholder="🔎 Buscar por nombre, documento o celular…" value="${filtroClienteBusqueda}" autocomplete="off"></div>
@@ -9505,12 +9611,13 @@ function viewClientes(){
         <option value="todos" ${filtroClienteValor==='todos'?'selected':''}>Todos los valores</option>
         <option value="alto" ${filtroClienteValor==='alto'?'selected':''}>⭐ Alto valor (20% principales)</option>
       </select>
+      ${selectNivelCliente('fClienteNivel', filtroClienteNivel)}
     </div>
     <div class="card" style="padding:0;">
       <table>
-        <thead><tr><th>Nombre / Razón social</th><th>Documento</th><th>Celular 1</th><th>Ciudad</th><th>Etiquetas</th><th>Seguimiento</th><th># Ventas</th><th>Estado</th><th></th></tr></thead>
+        <thead><tr><th>Nombre / Razón social</th>${verNivelesCliente()?'<th title="Según la comisión más alta que te dejó en un mes (últimos 12 meses)">Nivel</th>':''}<th>Documento</th><th>Celular 1</th><th>Ciudad</th><th>Etiquetas</th><th>Seguimiento</th><th># Ventas</th><th>Estado</th><th></th></tr></thead>
         <tbody>
-          ${listado.length===0 ? `<tr class="empty-row"><td colspan="9">No hay clientes que coincidan con el filtro.</td></tr>` : listado.map(c=>{
+          ${listado.length===0 ? `<tr class="empty-row"><td colspan="${verNivelesCliente()?10:9}">No hay clientes que coincidan con el filtro.</td></tr>` : listado.map(c=>{
             const ventasCliente = state.ventas.filter(v=>v.clienteId===c.id);
             const n = ventasCliente.length;
             const activo = ventasCliente.some(v=>ventaActiva(v));
@@ -9519,7 +9626,7 @@ function viewClientes(){
             const tagsHtml = (c.etiquetas||[]).map(tid=>{ const t=ETIQUETAS_CLIENTE.find(x=>x.id===tid); return t?`<span class="pill ${t.clase}" style="margin-right:4px;">${t.label}</span>`:''; }).join('');
             const enRiesgo = ventasCliente.some(v=> esSeguro(v.tipoProducto) && ventaActiva(v) && v.vigenciaFin && daysUntil(v.vigenciaFin) < -30);
             const esAltoValor = valorCliente[c.id]>0 && valorCliente[c.id]>=umbralAltoValor;
-            return `<tr><td><a href="#" data-ficha-cliente="${c.id}" style="color:var(--primary);font-weight:600;">${c.nombre}</a>${esAltoValor?' <span class="pill pill-gold" title="Entre el 20% de clientes que más comisión te generan">⭐ Alto valor</span>':''}${enRiesgo?' <span class="pill pill-red" title="Póliza vencida hace más de 30 días sin renovar">⚠ Riesgo</span>':''}</td><td>${c.documento?(c.tipoDocumento||'DNI')+' '+c.documento:'—'}</td><td>${c.celular1||c.telefono||'—'}</td><td>${c.ciudad||'—'}</td><td>${tagsHtml||'—'}</td><td><span class="pill ${colorContacto}">${est.label}</span></td><td class="num">${n}</td><td><span class="pill ${activo?'pill-green':'pill-gray'}">${activo?'Activo':'Sin ventas'}</span></td><td><button class="btn btn-ghost btn-sm" data-edit-cliente="${c.id}">Editar</button></td></tr>`;
+            return `<tr><td><a href="#" data-ficha-cliente="${c.id}" style="color:var(--primary);font-weight:600;">${c.nombre}</a>${esAltoValor && !verNivelesCliente()?' <span class="pill pill-gold" title="Entre el 20% de clientes que más comisión te generan">⭐ Alto valor</span>':''}${enRiesgo?' <span class="pill pill-red" title="Póliza vencida hace más de 30 días sin renovar">⚠ Riesgo</span>':''}</td>${verNivelesCliente()?`<td style="line-height:1.9;">${pillNivelCliente(c.id)}</td>`:''}<td>${c.documento?(c.tipoDocumento||'DNI')+' '+c.documento:'—'}</td><td>${c.celular1||c.telefono||'—'}</td><td>${c.ciudad||'—'}</td><td>${tagsHtml||'—'}</td><td><span class="pill ${colorContacto}">${est.label}</span></td><td class="num">${n}</td><td><span class="pill ${activo?'pill-green':'pill-gray'}">${activo?'Activo':'Sin ventas'}</span></td><td><button class="btn btn-ghost btn-sm" data-edit-cliente="${c.id}">Editar</button></td></tr>`;
           }).join('')}
         </tbody>
       </table>
@@ -9612,6 +9719,7 @@ function wireClientes(){
   const fpr = document.getElementById('fClienteProducto'); if(fpr) fpr.onchange = e=>{ filtroClienteProducto=e.target.value; render(); };
   const fas = document.getElementById('fClienteAsesor'); if(fas) fas.onchange = e=>{ filtroClienteAsesor=e.target.value; render(); };
   const fv = document.getElementById('fClienteValor'); if(fv) fv.onchange = e=>{ filtroClienteValor=e.target.value; render(); };
+  const fn = document.getElementById('fClienteNivel'); if(fn) fn.onchange = e=>{ filtroClienteNivel=e.target.value; render(); };
   const btnEx = document.getElementById('btnExportClientes'); if(btnEx) btnEx.onclick = () => {
     const headers = ['Nombre / Razón social','Tipo doc','Documento','Dirección','Ciudad','Celular 1','Celular 2','Correo 1','Correo 2','Persona de contacto','Estado de contacto','Etiquetas','OBS','# Ventas','Comisión histórica US$','Comisión histórica S/','Departamento','Provincia','Distrito','Canal preferido','Autoriza datos (Ley 29733)','Fecha autorización','Fecha de alta','Registrado por'];
     const { valorCliente } = valorHistoricoClientes();

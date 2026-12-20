@@ -166,3 +166,98 @@ function wireAltoValor(){
   };
 }
 
+
+// ================= NIVEL DEL CLIENTE (💎 🥇 🥈 🥉 ⚪) =================
+// Según lo que Alta le pagó a FG por ese cliente (pagos de comisión registrados en las ventas).
+// Nivel = la comisión más alta que el cliente dejó en UN mes de los últimos 12 meses, en US$.
+// Soles y dólares se guardan por separado; solo para comparar con los límites, los soles se pasan a dólares al tipo de cambio del CRM.
+// ⭐ = paga casi todos los meses (cobros en 6 meses distintos o más: SCTR, Vida Ley…).
+// No guarda nada: se calcula cada vez con los datos al día.
+const NIVELES_CLIENTE = [
+  { id:'diamante', icono:'💎', nombre:'Diamante', min:400, rango:'más de US$ 400 al mes', color:'#D9F4FB', borde:'#5BB8CF' },
+  { id:'oro',      icono:'🥇', nombre:'Oro',      min:300, rango:'US$ 300 a 400 al mes',  color:'#FFF1C2', borde:'#C99A1E' },
+  { id:'plata',    icono:'🥈', nombre:'Plata',    min:150, rango:'US$ 150 a 300 al mes',  color:'#ECEDEE', borde:'#8D9399' },
+  { id:'bronce',   icono:'🥉', nombre:'Bronce',   min:100, rango:'US$ 100 a 150 al mes',  color:'#F8DCC8', borde:'#B87245' },
+  { id:'menos',    icono:'⚪', nombre:'Menos de 100', min:-Infinity, rango:'US$ 100 o menos al mes', color:'', borde:'' },
+];
+const MESES_RECURRENTE = 6;
+function nivelPorMonto(usd){ return NIVELES_CLIENTE.find(n=> usd > n.min) || NIVELES_CLIENTE[NIVELES_CLIENTE.length-1]; }
+function verNivelesCliente(){ return !esAsesorSesion(); } // el asesor no ve lo que cobra FG
+let _nivelesCache = { clave:null, datos:null };
+function nivelesClientes(){
+  const hoy = todayISO();
+  const tc = Number(state.tipoCambio)||3.75;
+  const clave = [state.ventas.length, state.ventas.reduce((s,v)=> s + pagosDe(v).length, 0), hoy, tc, state.ventas.reduce((s,v)=> s + (Number(v.comisionTotal)||0), 0).toFixed(2)].join('|');
+  if(_nivelesCache.clave===clave) return _nivelesCache.datos;
+  const { desde } = rangoPeriodoAV('12m');
+  const porCliente = {};
+  const sumar = (cid, fecha, moneda, monto)=>{
+    if(!cid || !fecha || fecha<desde || fecha>hoy || !monto) return;
+    const a = porCliente[cid] = porCliente[cid] || { meses:{}, PEN:0, USD:0 };
+    const m = a.meses[fecha.slice(0,7)] = a.meses[fecha.slice(0,7)] || { PEN:0, USD:0 };
+    const k = moneda==='USD' ? 'USD' : 'PEN';
+    m[k] += monto; a[k] += monto;
+  };
+  state.ventas.filter(v=> ventaActiva(v) && v.clienteId).forEach(v=>{
+    const pagos = pagosDe(v);
+    if(pagos.length) pagos.forEach(p=> sumar(v.clienteId, p.fecha||'', p.moneda||v.moneda, Number(p.monto)||0));
+    else if(estadoCobro(v)==='cobrado') sumar(v.clienteId, v.fechaCobroFG || v.fechaVenta || '', v.moneda, comisionFG(v));
+  });
+  const datos = {};
+  Object.entries(porCliente).forEach(([cid, a])=>{
+    let mesAlto = '', alto = 0, conPago = 0;
+    Object.entries(a.meses).forEach(([mes, m])=>{
+      const usd = m.USD + m.PEN/tc;
+      if(usd > 0.005) conPago++;
+      if(usd > alto){ alto = usd; mesAlto = mes; }
+    });
+    const n = nivelPorMonto(alto);
+    datos[cid] = { nivel:n.id, info:n, mesAlto, altoUSD:alto, altoMes: mesAlto ? a.meses[mesAlto] : { PEN:0, USD:0 }, PEN:a.PEN, USD:a.USD, mesesConPago:conPago, recurrente: conPago >= MESES_RECURRENTE };
+  });
+  _nivelesCache = { clave, datos };
+  return datos;
+}
+function nivelCliente(cid){
+  return nivelesClientes()[cid] || { nivel:'menos', info: NIVELES_CLIENTE[NIVELES_CLIENTE.length-1], mesAlto:'', altoUSD:0, altoMes:{PEN:0,USD:0}, PEN:0, USD:0, mesesConPago:0, recurrente:false };
+}
+function nombreMesCorto(ym){ const M=['ene','feb','mar','abr','may','jun','jul','ago','set','oct','nov','dic']; return ym ? M[Number(ym.slice(5,7))-1]+' '+ym.slice(0,4) : ''; }
+// Etiqueta corta para listas. En «Menos de 100» no se muestra nada (salvo ⭐) para no llenar la lista.
+function pillNivelCliente(cid, opciones){
+  if(!verNivelesCliente()) return '';
+  const d = nivelCliente(cid), n = d.info, siempre = opciones && opciones.siempre;
+  const detalle = d.mesAlto ? `Su mejor mes fue ${nombreMesCorto(d.mesAlto)}: ${[d.altoMes.USD>0.005?fmtUSD(d.altoMes.USD):'', d.altoMes.PEN>0.005?fmtMoney(d.altoMes.PEN):''].filter(Boolean).join(' + ')}` : 'Sin comisión cobrada en los últimos 12 meses';
+  const pill = (n.id!=='menos' || siempre) ? `<span class="pill" style="background:${n.color||'#F1F2F2'};border:1px solid ${n.borde||'var(--border)'};color:#2B2B2B;white-space:nowrap;" title="${escHTML(`Nivel ${n.nombre} (${n.rango}). ${detalle}.`)}">${n.icono} ${n.nombre}</span>` : '';
+  const estrella = d.recurrente ? ` <span class="pill pill-green" style="white-space:nowrap;" title="${escHTML(`Paga comisión casi todos los meses: cobros en ${d.mesesConPago} de los últimos 12 meses`)}">⭐ Paga cada mes</span>` : '';
+  return pill + estrella;
+}
+// Lista desplegable para filtrar por nivel (la usan Clientes, Vigencias y renovaciones, Mesa de renovaciones y Cobranzas)
+function selectNivelCliente(id, valor){
+  if(!verNivelesCliente()) return '';
+  return `<select id="${id}" title="Nivel según la comisión más alta que el cliente te dejó en un mes (últimos 12 meses)">
+    <option value="todos" ${valor==='todos'?'selected':''}>Todos los niveles</option>
+    <option value="alto" ${valor==='alto'?'selected':''}>💎🥇🥈🥉 Solo alto valor (más de US$ 100)</option>
+    ${NIVELES_CLIENTE.map(n=>`<option value="${n.id}" ${valor===n.id?'selected':''}>${n.icono} ${n.nombre} (${n.rango})</option>`).join('')}
+    <option value="recurrente" ${valor==='recurrente'?'selected':''}>⭐ Pagan cada mes</option>
+  </select>`;
+}
+function clientePasaNivel(cid, valor){
+  if(!valor || valor==='todos' || !verNivelesCliente()) return true;
+  const d = nivelCliente(cid);
+  if(valor==='alto') return d.nivel!=='menos';
+  if(valor==='recurrente') return d.recurrente;
+  return d.nivel===valor;
+}
+// Tarjeta para la ficha del cliente
+function tarjetaNivelCliente(cid){
+  const d = nivelCliente(cid), n = d.info;
+  const mejor = d.mesAlto ? [d.altoMes.USD>0.005?fmtUSD(d.altoMes.USD):'', d.altoMes.PEN>0.005?fmtMoney(d.altoMes.PEN):''].filter(Boolean).join(' + ') : '';
+  const total = [d.USD>0.005?fmtUSD(d.USD):'', d.PEN>0.005?fmtMoney(d.PEN):''].filter(Boolean).join(' + ');
+  return `<div class="card" style="${n.borde?`border-top:4px solid ${n.borde};background:${n.color};`:''}">
+    <div class="label">Nivel del cliente</div>
+    <div style="font-size:20px;font-weight:700;margin-top:4px;">${n.icono} ${n.nombre}</div>
+    <div class="hint">${n.rango}</div>
+    <div class="hint" style="margin-top:6px;">${d.mesAlto ? `Mejor mes: <b>${nombreMesCorto(d.mesAlto)}</b> · ${mejor}` : 'Sin comisión cobrada en los últimos 12 meses'}</div>
+    ${total ? `<div class="hint">Cobrado en 12 meses: ${total}</div>` : ''}
+    ${d.recurrente ? `<div style="margin-top:6px;"><span class="pill pill-green">⭐ Paga cada mes</span> <span class="hint">${d.mesesConPago} de 12 meses</span></div>` : ''}
+  </div>`;
+}
