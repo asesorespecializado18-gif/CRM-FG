@@ -117,7 +117,7 @@ function renderDiferido(clave, antes, ms){
 // Menú ordenado: pantallas del mismo tema quedan bajo una sola opción del menú, con pestañas arriba.
 // Cada pantalla conserva su nombre interno (tab), así que los enlaces y atajos que ya existían siguen funcionando.
 const GRUPOS_PESTANAS = [
-  [['polizas','📄 Vigencias y renovaciones'], ['mesa_renovaciones','🔁 Mesa de renovaciones']],
+  [['polizas','📄 Vigencias'], ['mesa_renovaciones','🔁 Mesa de renovaciones'], ['seguimiento','🔔 Seguimiento y cotizaciones']], // todo lo de renovaciones en una sola opción del menú
   [['cobro_comisiones','④ Cobro de comisiones'], ['pago_comisiones','⑤ Pago a asesores']],
   [['cobranzas','💰 Cobranzas'], ['mensajes_grupo','📲 Mensajes por grupo']],
 ];

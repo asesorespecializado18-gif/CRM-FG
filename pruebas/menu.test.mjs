@@ -9,17 +9,18 @@ before(async () => { app = await abrirCRM(datosEjemplo()); });
 after(async () => { assert.deepEqual(app.errores, [], 'errores de JavaScript en la página'); await app.cerrar(); await terminar(); });
 
 const grupos = [
-  ['polizas', 'mesa_renovaciones'],
+  ['polizas', 'mesa_renovaciones', 'seguimiento'],
   ['cobro_comisiones', 'pago_comisiones'],
   ['cobranzas', 'mensajes_grupo'],
 ];
 
 test('el menú tiene una sola opción por grupo y ya no repite pantallas', async () => {
   const enMenu = await app.crm(`Array.from(document.querySelectorAll('#crm-app .nav-btn[data-tab]')).map(b=>b.dataset.tab)`);
-  for (const [principal, segunda] of grupos){
+  for (const [principal, ...otras] of grupos){
     assert.ok(enMenu.includes(principal), `falta ${principal} en el menú`);
-    assert.ok(!enMenu.includes(segunda), `${segunda} no debe repetirse en el menú`);
+    for (const t of otras) assert.ok(!enMenu.includes(t), `${t} no debe repetirse en el menú`);
   }
+  assert.ok(await app.crm(`!!document.querySelector('#crm-app .nav-btn[data-tab="polizas"] #badgeSeguimiento')`), 'el contador de pendientes queda en la opción Renovaciones');
 });
 
 test('cada pantalla del grupo muestra las pestañas y la opción del menú queda marcada', async () => {

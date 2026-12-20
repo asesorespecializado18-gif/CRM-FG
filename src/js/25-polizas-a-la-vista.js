@@ -406,6 +406,7 @@ function viewMesaRenovaciones(){
   const columnas = ESTADOS_RENOV.filter(e=> MESA_ETAPAS.includes(e.id)).concat([{ id:'cerradas', label:'Cerradas' }]);
   return `
     <div class="page-head"><div><h1>🔁 Mesa de renovaciones</h1><p>Cada póliza avanza por etapas hasta quedar renovada o perdida. Meta: aviso o pedido a la aseguradora a 90 días, propuesta enviada a 60 y cliente confirmado a 30.</p></div>${puedeDescargar()?'<button class="btn" id="btnMesaExcel">⬇ Excel</button>':''}</div>
+    ${bloqueRenovacionesGestionadas('todos')}
     <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-bottom:14px;">
       ${tarjeta('Por renovar en 90 días', prox90.length, '#2E5266', sumaUSD(prox90)+' en prima', 'proximas')}
       ${tarjeta('En riesgo (30 días)', riesgo30.length, '#B8823D', 'Sin confirmar · '+sumaUSD(riesgo30), '30')}
@@ -537,10 +538,7 @@ function wireSeguimiento(){
   if(bus) bus.oninput = ()=>{ filtroSegBusqueda = bus.value; clearTimeout(wireSeguimiento._t); wireSeguimiento._t = setTimeout(()=>{ render(); const b2 = document.getElementById('segBuscar'); if(b2){ b2.focus(); b2.setSelectionRange(b2.value.length, b2.value.length); } }, 250); };
   document.querySelectorAll('[data-seg-vista]').forEach(b=> b.onclick = ()=>{ filtroSegVista = b.dataset.segVista; render(); });
   document.querySelectorAll('#main-view [data-ficha-cliente]').forEach(a=> a.onclick = e=>{ e.preventDefault(); fichaClienteId = a.dataset.fichaCliente; tab = 'clientes'; render(); });
-  const venta = id => state.ventas.find(v=>v.id===id);
-  document.querySelectorAll('[data-renov-estado]').forEach(sel=> sel.onchange = ()=>{ const v = venta(sel.dataset.renovEstado); if(!v) return; marcarRenovacion(v, sel.value, ''); save(); render(); });
-  document.querySelectorAll('[data-renov-wa]').forEach(a=> a.addEventListener('click', ()=>{ const v = venta(a.dataset.renovWa); if(v && !(v.renov&&v.renov.estado)){ marcarRenovacion(v, 'avisado', 'Aviso por WhatsApp'); save(); setTimeout(render, 300); } }));
-  document.querySelectorAll('[data-renov-nota]').forEach(b=> b.onclick = ()=>{ const v = venta(b.dataset.renovNota); if(!v) return; const nota = prompt('Nota de seguimiento de la renovación:', ''); if(!nota) return; marcarRenovacion(v, (v.renov&&v.renov.estado)||'avisado', nota); save(); render(); });
+  const irMesa = document.getElementById('lnkSegIrMesa'); if(irMesa) irMesa.onclick = e=>{ e.preventDefault(); tab = 'mesa_renovaciones'; render(); };
   const seg = id => seguimientosLista().find(s=>s.id===id);
   document.querySelectorAll('[data-seg-hecho]').forEach(b=> b.onclick = ()=>{ const s = seg(b.dataset.segHecho); if(!s) return; const nota = prompt('¿Qué pasó en el seguimiento? (opcional)', ''); if(nota===null) return; registrarGestionRapida({ clienteId: s.clienteId, seguimientoId: s.id, area:'Comercial', accion:'Seguimiento al cliente', resultado: nota||'Seguimiento realizado' }); s.proximo = addDaysISO(todayISO(), DIAS_SEGUIMIENTO_DEFECTO); save(); render(); });
   document.querySelectorAll('[data-seg-ganado]').forEach(b=> b.onclick = ()=>{ const s = seg(b.dataset.segGanado); if(!s) return; s.estado = 'ganado'; s.fechaCierre = todayISO(); registrarGestionRapida({ clienteId: s.clienteId, seguimientoId: s.id, area:'Comercial', accion:'Cotización ganada' }); registrarAuditoria('editar', 'seguimiento', s.id, `Cotización ganada: ${descSegAud(s)}`); save(); render(); alert('¡Bien! Recuerda registrar la venta en "Venta de Seguros".'); });
