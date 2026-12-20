@@ -4,7 +4,7 @@
 const MESA_ETAPAS = ['', 'avisado', 'cotizando', 'propuesta', 'confirma'];
 const MESA_HITOS = [ { dias:30, rango:4, falta:'A 30 días el cliente ya debería haber aceptado' }, { dias:60, rango:3, falta:'A 60 días la propuesta ya debería estar enviada' }, { dias:90, rango:1, falta:'A 90 días ya se debería haber avisado o pedido la renovación' } ];
 const MOTIVOS_NO_RENUEVA = ['Precio', 'Se fue con otro corredor', 'Se fue a otra aseguradora directo', 'Vendió el vehículo / ya no lo necesita', 'La aseguradora no renueva (siniestralidad)', 'No respondió', 'Problemas de pago', 'Otro'];
-let filtroMesaVentana = 'todas', filtroMesaBusqueda = '', filtroMesaAseg = '';
+let filtroMesaVentana = 'todas', filtroMesaBusqueda = '', filtroMesaAseg = '', filtroMesaNivel = 'todos';
 function mesaPrimaUSD(v){ const p = Number(v.primaBruta)||Number(v.primaNeta)||0; return v.moneda==='USD' ? p : p / (Number(state.tipoCambio)||3.75); }
 function mesaRenovaciones(){
   const hoy = todayISO();

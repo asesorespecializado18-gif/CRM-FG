@@ -2,6 +2,7 @@
 let filtroPolEstado='todas', filtroPolTexto='', filtroPolMesAnio='';
 let calendarioRenovAnio = String(new Date().getFullYear());
 let filtroPolAseguradora = 'todas', filtroPolProducto = 'todos', filtroPolOrdenCampo = 'vigencia', filtroPolOrdenDir = 'asc', filtroPolPagina = 1;
+let filtroPolNivel = 'todos';
 let filtroCarteraEtapa = 'todas', filtroCarteraMotivo = 'todos', filtroCarteraTexto = '';
 const POLIZAS_POR_PAGINA = 50;
 function viewPolizas(){
@@ -28,6 +29,7 @@ function viewPolizas(){
   if(filtroPolMesAnio) rows = rows.filter(v=> ventaActiva(v) && (v.vigenciaFin||'').slice(0,7)===filtroPolMesAnio);
   if(filtroPolAseguradora!=='todas') rows = rows.filter(v=>v.aseguradora===filtroPolAseguradora);
   if(filtroPolProducto!=='todos') rows = rows.filter(v=>v.tipoProducto===filtroPolProducto);
+  if(filtroPolNivel!=='todos') rows = rows.filter(v=> clientePasaNivel(v.clienteId, filtroPolNivel));
 
   const dir = filtroPolOrdenDir==='asc' ? 1 : -1;
   const nombreCliente = v => { const c = state.clientes.find(c=>c.id===v.clienteId); return c?c.nombre.toLowerCase():''; };
@@ -127,6 +129,7 @@ function viewPolizas(){
         <option value="vencidas" ${filtroPolEstado==='vencidas'?'selected':''}>Vencidas</option>
         <option value="anuladas" ${filtroPolEstado==='anuladas'?'selected':''}>Anuladas</option>
       </select>
+      ${selectNivelCliente('fPolNivel', filtroPolNivel)}
     </div>
     <div class="hint" style="margin-bottom:8px;">Mostrando ${rows.length===0?0:inicioPag+1}–${Math.min(inicioPag+POLIZAS_POR_PAGINA, rows.length)} de ${rows.length} póliza(s).</div>
     <div class="card" style="padding:0;">
@@ -152,7 +155,7 @@ function viewPolizas(){
               : fmtDual(v);
             return `<tr>
               <td class="folio">${v.numeroPoliza}${(()=>{ const ends = endososDe(v.id); return ends.length ? `<div><span class="pill pill-gray" title="${ends.map(e=>`${e.endosoNumero?'N° '+e.endosoNumero+' · ':''}${fmtDate(e.fechaVenta)}${e.endosoDescripcion?' · '+e.endosoDescripcion:''}`).join('\n').replace(/"/g,'&quot;')}">📎 ${ends.length} endoso${ends.length>1?'s':''}</span></div>` : ''; })()}</td>
-              <td>${cli?cli.nombre:'—'}</td>
+              <td>${cli?cli.nombre:'—'}${cli?` ${pillNivelCliente(cli.id)}`:''}</td>
               <td>${v.aseguradora||'—'}</td>
               <td>${prodLabel(v.tipoProducto)}${requisitosControlados(v) && requisitosFaltantes(v).length ? `<div><span class="pill pill-red" title="Requisito pendiente al emitir">⚠ Falta ${requisitosFaltantes(v).map(k=>REQUISITOS_EMISION[k].corto).join(' y ')}</span></div>` : ''}</td>
               <td class="num">${celdaComisionPol}</td>
@@ -185,6 +188,7 @@ function wirePolizas(){
   const btnClave = document.getElementById('btnClaveIA'); if(btnClave) btnClave.onclick = cambiarClaveIA;
   document.querySelectorAll('[data-edit-venta]').forEach(b=> b.onclick = () => { editing={type:'venta', id:b.dataset.editVenta}; render(); });
   const e1 = document.getElementById('fPolEstado'); if(e1) e1.onchange = e=>{ filtroPolEstado=e.target.value; filtroPolPagina=1; render(); };
+  const fNiv = document.getElementById('fPolNivel'); if(fNiv) fNiv.onchange = e=>{ filtroPolNivel=e.target.value; filtroPolPagina=1; render(); };
   const fTexto = document.getElementById('fPolTexto'); if(fTexto) fTexto.oninput = e=>{ filtroPolTexto=e.target.value; filtroPolPagina=1; renderDiferido('polizas'); };
   const fAsegCal = document.getElementById('fPolAseguradoraCal'); if(fAsegCal) fAsegCal.onchange = e=>{ filtroPolAseguradora=e.target.value; filtroPolPagina=1; render(); };
   const fProdCal = document.getElementById('fPolProductoCal'); if(fProdCal) fProdCal.onchange = e=>{ filtroPolProducto=e.target.value; filtroPolPagina=1; render(); };

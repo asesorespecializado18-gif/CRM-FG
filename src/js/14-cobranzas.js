@@ -1,5 +1,5 @@
 // ================= COBRANZAS =================
-let filtroCobranzaDias = 'todas', filtroCobranzaTexto = '';
+let filtroCobranzaDias = 'todas', filtroCobranzaTexto = '', filtroCobranzaNivel = 'todos';
 function ventaConCuota(v){ return v.formaPago==='cupones' || v.formaPago==='debito_automatico'; }
 // Cuotas del cronograma que ya vencieron y no están marcadas como pagadas (igual que el correo de alertas).
 // Si la venta no tiene cronograma con cuotas pendientes, se usa "Próxima cuota" como antes.
@@ -30,7 +30,7 @@ function mensajeCobranza(v, cli){
   return `Estimado(a) ${cli?cli.nombre:'cliente'},\n\nLe recordamos que tiene una cuota pendiente de pago de su póliza ${v.numeroPoliza||''} (${prodLabel(v.tipoProducto)}${v.aseguradora?' - '+v.aseguradora:''}), vencida hace ${diasAtrasoVenta(v)} día(s).\n\nPor favor regularice a la brevedad para evitar la pérdida de cobertura.\n\nQuedamos atentos.`;
 }
 function viewCobranzas(){
-  let atrasadas = misVentas(state.ventas).filter(v=> ventaSeguroActiva(v) && estaAtrasada(v));
+  let atrasadas = misVentas(state.ventas).filter(v=> ventaSeguroActiva(v) && estaAtrasada(v) && clientePasaNivel(v.clienteId, filtroCobranzaNivel));
   if(filtroCobranzaTexto){
     const texto = filtroCobranzaTexto.toLowerCase();
     atrasadas = atrasadas.filter(v=>{
@@ -79,6 +79,7 @@ function viewCobranzas(){
         <option value="15" ${filtroCobranzaDias==='15'?'selected':''}>15 a 29 días</option>
         <option value="30" ${filtroCobranzaDias==='30'?'selected':''}>30 días o más</option>
       </select>
+      ${selectNivelCliente('fCobranzaNivel', filtroCobranzaNivel)}
       <input type="text" id="fCobranzaTexto" placeholder="Buscar por cliente" value="${filtroCobranzaTexto}" style="min-width:200px;">
     </div>
     <div class="card" style="padding:10px 16px;margin-bottom:16px;font-size:13px;">Monto aproximado en cobranza (cuota pendiente): <b class="num">${fmtMoney(totalMontoPEN)}</b> · <b class="num">${fmtUSD(totalMontoUSD)}</b> — ${rows.length} póliza(s)</div>
@@ -91,7 +92,7 @@ function viewCobranzas(){
             const dias = diasAtrasoVenta(v);
             const colorPill = dias>=30 ? 'pill-red' : dias>=15 ? 'pill-gold' : 'pill-gray';
             return `<tr>
-              <td>${cli?cli.nombre:'—'}</td>
+              <td>${cli?cli.nombre:'—'}${cli?` ${pillNivelCliente(cli.id)}`:''}</td>
               <td>${cli?(cli.celular1||cli.telefono||'—'):'—'}</td>
               <td>${v.numeroPoliza||'—'}</td>
               <td>${v.aseguradora||'—'}</td>
@@ -111,6 +112,7 @@ function wireCobranzas(){
     abrirFormGestion(null, { clienteId: v.clienteId, ventaId: v.id, aseguradora: v.aseguradora||'', numeroPoliza: v.numeroPoliza||'', tipoSeguro: v.tipoProducto||'', area: b.dataset.gestionArea||'Cobranzas' }); });
   document.querySelectorAll('[data-bucket]').forEach(el=> el.onclick = () => { filtroCobranzaDias = el.dataset.bucket; render(); });
   const fd = document.getElementById('fCobranzaDias'); if(fd) fd.onchange = e=>{ filtroCobranzaDias=e.target.value; render(); };
+  const fNivC = document.getElementById('fCobranzaNivel'); if(fNivC) fNivC.onchange = e=>{ filtroCobranzaNivel=e.target.value; render(); };
   const ft = document.getElementById('fCobranzaTexto'); if(ft) ft.oninput = e=>{ filtroCobranzaTexto=e.target.value; renderDiferido('cobranzas'); };
   document.querySelectorAll('[data-edit-venta]').forEach(b=> b.onclick = () => { editing={type:'venta', id:b.dataset.editVenta}; render(); });
   document.querySelectorAll('[data-wa-cobranza]').forEach(b=> b.onclick = () => {
@@ -121,7 +123,7 @@ function wireCobranzas(){
     registrarGestionRapida({ ventaId: v.id, area:'Cobranzas', accion:'WhatsApp de cobranza enviado', resultado:'Recordatorio de cuota pendiente' }); save(); render();
   });
   const btnMasivo = document.getElementById('btnEnviarRecordatoriosMasivo'); if(btnMasivo) btnMasivo.onclick = () => {
-    let atrasadasM = misVentas(state.ventas).filter(v=> ventaSeguroActiva(v) && estaAtrasada(v));
+    let atrasadasM = misVentas(state.ventas).filter(v=> ventaSeguroActiva(v) && estaAtrasada(v) && clientePasaNivel(v.clienteId, filtroCobranzaNivel));
     if(filtroCobranzaTexto){
       const texto = filtroCobranzaTexto.toLowerCase();
       atrasadasM = atrasadasM.filter(v=>{ const cli = state.clientes.find(c=>c.id===v.clienteId); return cli && cli.nombre && cli.nombre.toLowerCase().includes(texto); });

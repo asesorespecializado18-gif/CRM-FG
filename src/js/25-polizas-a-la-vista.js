@@ -366,7 +366,7 @@ function viewMesaRenovaciones(){
   const q = filtroMesaBusqueda.trim().toLowerCase();
   const cliDe = v => state.clientes.find(c=>c.id===v.clienteId);
   const enVentana = x => filtroMesaVentana==='todas' ? true : filtroMesaVentana==='vencidas' ? x.dias<0 : filtroMesaVentana==='proximas' ? x.dias>=0 : filtroMesaVentana==='30' ? (x.dias>=0 && x.dias<=30) : filtroMesaVentana==='60' ? (x.dias>30 && x.dias<=60) : filtroMesaVentana==='90' ? (x.dias>60 && x.dias<=90) : filtroMesaVentana==='atrasadas' ? x.atrasada : true;
-  const visibles = todas.filter(x=> enVentana(x) && (!filtroMesaAseg || (x.v.aseguradora||'')===filtroMesaAseg) && (!q || `${(cliDe(x.v)||{}).nombre||''} ${x.v.numeroPoliza||''} ${x.v.vehPlaca||''} ${prodLabel(x.v.tipoProducto)} ${x.v.aseguradora||''}`.toLowerCase().includes(q)));
+  const visibles = todas.filter(x=> enVentana(x) && (!filtroMesaAseg || (x.v.aseguradora||'')===filtroMesaAseg) && clientePasaNivel(x.v.clienteId, filtroMesaNivel) && (!q || `${(cliDe(x.v)||{}).nombre||''} ${x.v.numeroPoliza||''} ${x.v.vehPlaca||''} ${prodLabel(x.v.tipoProducto)} ${x.v.aseguradora||''}`.toLowerCase().includes(q)));
   const abiertas = todas.filter(x=> !x.cerrada);
   const prox90 = abiertas.filter(x=> x.dias>=0), riesgo30 = abiertas.filter(x=> x.dias>=0 && x.dias<=30 && x.estado!=='confirma');
   const vencidas = abiertas.filter(x=> x.dias<0), atrasadas = abiertas.filter(x=> x.atrasada);
@@ -386,6 +386,7 @@ function viewMesaRenovaciones(){
         ${cli?`<a href="#" data-ficha-cliente="${cli.id}" style="color:var(--primary);font-weight:600;font-size:13px;">${cli.nombre}</a>`:'<b>—</b>'}
         ${pillDias(x.dias)}
       </div>
+      ${cli && verNivelesCliente() && (nivelCliente(cli.id).nivel!=='menos' || nivelCliente(cli.id).recurrente) ? `<div style="margin-top:4px;font-size:11.5px;">${pillNivelCliente(cli.id)}</div>` : ''}
       <div class="hint">${prodLabel(v.tipoProducto)} · ${v.aseguradora||''}${v.vehPlaca?' · '+v.vehPlaca:''}</div>
       <div class="hint">${folioV(v.folio)}${v.numeroPoliza?' · '+v.numeroPoliza:''} · vence ${fmtDate(v.vigenciaFin)}${prima?' · '+fmtMonedaVal(prima, v.moneda):''}</div>
       ${propuesta}
@@ -415,6 +416,7 @@ function viewMesaRenovaciones(){
     <div class="toolbar" style="flex-wrap:wrap;gap:6px;">
       ${[['todas','Todas'],['proximas','Próximas 90 días'],['vencidas','Vencidas'],['30','0–30 días'],['60','31–60 días'],['90','61–90 días'],['atrasadas','Atrasadas']].map(([k,l])=>`<button class="btn ${filtroMesaVentana===k?'btn-primary':'btn-ghost'} btn-sm" data-mesa-ventana="${k}">${l}</button>`).join('')}
       <select id="mesaAseg" style="font-size:13px;"><option value="">Todas las aseguradoras</option>${asegs.map(a=>`<option ${filtroMesaAseg===a?'selected':''}>${a}</option>`).join('')}</select>
+      ${selectNivelCliente('mesaNivel', filtroMesaNivel).replace('<select ', '<select style="font-size:13px;" ')}
       <input type="text" id="mesaBuscar" placeholder="Buscar cliente, póliza o placa…" value="${filtroMesaBusqueda.replace(/"/g,'&quot;')}" style="min-width:220px;">
     </div>
     <div style="display:flex;gap:12px;overflow-x:auto;padding-bottom:10px;align-items:flex-start;">
@@ -476,6 +478,7 @@ function abrirMesaActualizar(v){
 function wireMesaRenovaciones(){
   document.querySelectorAll('[data-mesa-ventana]').forEach(b=> b.onclick = ()=>{ filtroMesaVentana = b.dataset.mesaVentana; render(); });
   const aseg = document.getElementById('mesaAseg'); if(aseg) aseg.onchange = ()=>{ filtroMesaAseg = aseg.value; render(); };
+  const mNiv = document.getElementById('mesaNivel'); if(mNiv) mNiv.onchange = ()=>{ filtroMesaNivel = mNiv.value; render(); };
   const bus = document.getElementById('mesaBuscar');
   if(bus) bus.oninput = ()=>{ filtroMesaBusqueda = bus.value; clearTimeout(wireMesaRenovaciones._t); wireMesaRenovaciones._t = setTimeout(()=>{ render(); const b2 = document.getElementById('mesaBuscar'); if(b2){ b2.focus(); b2.setSelectionRange(b2.value.length, b2.value.length); } }, 250); };
   document.querySelectorAll('#main-view [data-ficha-cliente]').forEach(a=> a.onclick = e=>{ e.preventDefault(); fichaClienteId = a.dataset.fichaCliente; tab = 'clientes'; render(); });
