@@ -8,6 +8,7 @@ Revisan que las funciones clave sigan funcionando después de cada cambio:
 | `ventas.test.mjs` | Guardar una venta nueva con el formulario, abrir y guardar ventas existentes sin perder datos, datos que no están en las listas, validaciones, comisión de monto fijo, renovar una póliza, semáforo de vigencia |
 | `clientes.test.mjs` | Guardar clientes sin perder datos, registrar un cliente nuevo, fecha de alta y Ley 29733, documento repetido |
 | `documentos.test.mjs` | DNI, RUC y Carné de Extranjería |
+| `etiquetas-clientes.test.mjs` | Etiquetas de cliente importadas (alto valor por comisión): por N° de póliza o nombre, sin borrar datos ni duplicar |
 
 ## Cómo funcionan
 
