@@ -137,3 +137,15 @@ test('semáforo de vigencia', async () => {
       semaforoPoliza({ ...b, vigenciaFin: f(-5) }).nivel, semaforoPoliza({ ...b, estadoVenta:'anulada', vigenciaFin: f(10) }).nivel ]; })()`);
   assert.deepEqual(s, ['rojo', 'ambar', 'verde', 'rojo', 'gris']);
 });
+
+test('una venta con comisión fija y sin prima (SCTR, vida ley…) se puede guardar sin cambiar datos', async () => {
+  await app.crm(`state.ventas.push({ id:'vfija0', folio:990, clienteId:'c1', asesorId:'a1', tipoProducto:'sctr_salud', aseguradora:'Rímac Seguros', moneda:'PEN',
+    primaBruta:0, modoComisionAseguradora:'fijo', comisionTotal:120, porcentajeFG:70, tipoComisionAsesor:'porcentaje', valorComisionAsesor:0,
+    fechaVenta:'2026-04-29', vigenciaInicio:'2026-04-29', vigenciaFin:'2027-04-29', estadoVenta:'emitida', tipoVenta:'renovacion' }); true`);
+  const antes = await venta('vfija0');
+  await abrirYGuardar(app, 'venta', 'vfija0');
+  assert.equal(await errorDelFormulario(), null, 'la venta con comisión fija no se pudo guardar');
+  const despues = await venta('vfija0');
+  sinPerdidas(antes, despues, 'venta con comisión fija');
+  assert.equal(despues.comisionTotal, 120);
+});
