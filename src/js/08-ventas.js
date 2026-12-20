@@ -90,9 +90,10 @@ function bloqueResumenOperativo(titulo, res, soloPEN, ventasMesActual, ventasMes
     </div>` : ''}
   </div>`;
 }
-// Cuadro «Renovaciones gestionadas y renovadas» (debajo del resumen de la bitácora)
+// Cuadro «Renovaciones gestionadas y renovadas». Desde que las renovaciones están en una sola opción del menú,
+// el cuadro completo vive en la Mesa de renovaciones (todos los seguros); Venta de Seguros muestra solo una línea con enlace.
 function bloqueRenovacionesGestionadas(bit){
-  const res = resumenRenovacionesGestionadas(v=> ventaPerteneceABitacora(v, bit));
+  const res = resumenRenovacionesGestionadas(v=> bit==='todos' ? esSeguro(v.tipoProducto) : ventaPerteneceABitacora(v, bit));
   const hoy = todayISO();
   const nombreMes = MESES[Number(hoy.slice(5,7))-1] || '';
   const tarjeta = (titulo, p, color) => `<div class="card stat-card" style="background:${color};color:#fff;padding:16px;">
@@ -131,7 +132,15 @@ function bloqueRenovacionesGestionadas(bit){
     ${sig.sinGestionar.length ? `<details style="margin-top:10px;" id="detRenovMesSiguiente"><summary style="cursor:pointer;font-size:13px;font-weight:600;">📅 ${sig.sinGestionar.length} póliza(s) que vencen en ${nombreSig} sin gestionar</summary>
       ${tablaPendientes(sig.sinGestionar)}
     </details>` : ''}
-    <div style="margin-top:10px;text-align:right;"><a href="#" id="lnkIrMesaRenov" style="font-size:12.5px;">Gestionar en la Mesa de renovaciones →</a></div>
+  </div>`;
+}
+// Línea corta en Venta de Seguros: los números del mes de esta bitácora y el enlace a Renovaciones
+function lineaRenovacionesVentas(bit){
+  const m = resumenRenovacionesGestionadas(v=> ventaPerteneceABitacora(v, bit)).mes;
+  const nombreMes = MESES[Number(todayISO().slice(5,7))-1] || '';
+  return `<div class="card" style="margin-bottom:16px;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;" id="lineaRenovVentas">
+    <div style="font-size:13.5px;">🔁 <b>Renovaciones de ${nombreMes}:</b> ${m.vencen} vencen · ${m.gestionadas} gestionadas · ${m.renovadas} renovadas${m.pct===null?'':` (${m.pct}%)`}${m.sinGestionar.length?` · <span style="color:var(--danger);">${m.sinGestionar.length} sin gestionar</span>`:''}</div>
+    <a href="#" id="lnkIrMesaRenov" style="font-size:12.5px;">Ver el detalle en Renovaciones →</a>
   </div>`;
 }
 function viewVentas(){
@@ -177,7 +186,7 @@ function viewVentas(){
     </div>` : ''}
     <input type="file" id="inputCargaMasivaVentas" accept=".xlsx,.xls" style="display:none;">
     ${bloqueResumenOperativo(`Resumen de esta bitácora — ${tit.h1}`, resOperativoBitacora, soloPEN, ventasMesActual, ventasMesAnterior, resAnualBitacora)}
-    ${bit!=='asesorias' ? bloqueRenovacionesGestionadas(bit) : ''}
+    ${bit!=='asesorias' ? lineaRenovacionesVentas(bit) : ''}
     <div class="toolbar">
       <input type="text" id="fVTexto" placeholder="Buscar por folio o cliente" value="${filtroVTexto}" style="min-width:220px;">
       <select id="fVProducto"><option value="todos">Todos los productos</option>${productosDeEstaBitacora.map(r=>`<option value="${r.id}" ${filtroVProducto===r.id?'selected':''}>${r.label}</option>`).join('')}</select>

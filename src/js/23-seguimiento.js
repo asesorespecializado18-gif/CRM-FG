@@ -66,27 +66,9 @@ function viewSeguimiento(){
   const q = filtroSegBusqueda.trim().toLowerCase();
   const nombreCliente = s=> { const c = s.clienteId && state.clientes.find(x=>x.id===s.clienteId); return c ? c.nombre : (s.clienteNombre||'—'); };
   const coincide = txt => !q || String(txt||'').toLowerCase().includes(q);
-  const renovVisibles = renov.filter(r=>{ const c = state.clientes.find(x=>x.id===r.v.clienteId); return coincide((c?c.nombre:'')+' '+(r.v.numeroPoliza||'')+' '+prodLabel(r.v.tipoProducto)); });
   const segVisibles = segs.filter(s=> (filtroSegVista==='abiertos' ? s.estado==='abierto' : filtroSegVista==='atrasados' ? (s.estado==='abierto' && s.proximo && s.proximo<=hoy) : filtroSegVista==='cerrados' ? s.estado!=='abierto' : true) && coincide(nombreCliente(s)+' '+(s.detalle||'')+' '+prodLabel(s.producto)))
     .sort((a,b)=> (a.estado==='abierto'?0:1)-(b.estado==='abierto'?0:1) || (a.proximo||'9999').localeCompare(b.proximo||'9999'));
   const tarjeta = (titulo, valor, color, nota)=> `<div class="card stat-card" style="background:${color};color:#fff;padding:14px;"><div class="label" style="color:rgba(255,255,255,0.88);">${titulo}</div><div class="value num" style="color:#fff;">${valor}</div>${nota?`<div style="font-size:11.5px;color:rgba(255,255,255,0.85);">${nota}</div>`:''}</div>`;
-  const pillRenov = id=>{ const e = ESTADOS_RENOV.find(x=>x.id===id) || ESTADOS_RENOV[0]; return `<span class="pill ${e.clase}">${e.label}</span>`; };
-  const filaRenov = r=>{
-    const v = r.v, cli = state.clientes.find(c=>c.id===v.clienteId);
-    const tel = cli && (cli.celular1||cli.telefono);
-    const venc = r.dias<0 ? `<span class="pill pill-red">Venció hace ${-r.dias} d</span>` : r.dias<=7 ? `<span class="pill pill-red">${r.dias} d</span>` : r.dias<=15 ? `<span class="pill pill-gold">${r.dias} d</span>` : `<span class="pill pill-gray">${r.dias} d</span>`;
-    const msg = `Hola ${cli?cli.nombre:''}, le saluda Eduardo Flores de Alta Corredores. Su póliza de ${prodLabel(v.tipoProducto)} (${v.aseguradora||''}${v.numeroPoliza?' N° '+v.numeroPoliza:''}) ${r.dias<0?'venció':'vence'} el ${fmtDate(v.vigenciaFin)}. ¿Desea que procedamos con la renovación?`;
-    return `<tr>
-      <td>${cli?`<a href="#" data-ficha-cliente="${cli.id}" style="color:var(--primary);font-weight:600;">${cli.nombre}</a>`:'—'}<div class="hint">${folioV(v.folio)}${v.numeroPoliza?' · '+v.numeroPoliza:''}</div></td>
-      <td>${prodLabel(v.tipoProducto)}<div class="hint">${v.aseguradora||''}</div></td>
-      <td>${fmtDate(v.vigenciaFin)}<div>${venc}</div></td>
-      <td>${pillRenov(r.estado)}${r.renueva?`<div class="hint">Nueva: ${folioV(r.renueva.folio)}</div>`:''}${r.sinRespuesta?`<div><span class="pill pill-red" title="Se avisó y no hay respuesta">Sin respuesta hace ${r.diasDesdeAviso} d</span></div>`:''}${v.renov&&v.renov.nota?`<div class="hint" title="${(v.renov.nota||'').replace(/"/g,'&quot;')}">📝 ${(v.renov.nota||'').slice(0,40)}</div>`:''}</td>
-      <td style="white-space:nowrap;">
-        ${tel?`<a class="btn btn-sm" href="${linkWhatsApp(tel, msg)}" target="_blank" rel="noopener" data-renov-wa="${v.id}" title="Avisar por WhatsApp (queda marcado como avisado)">📲</a>`:''}
-        <select data-renov-estado="${v.id}" style="font-size:12px;">${ESTADOS_RENOV.map(e=>`<option value="${e.id}" ${((v.renov||{}).estado||'')===e.id?'selected':''}>${e.label}</option>`).join('')}</select>
-        <button class="btn btn-ghost btn-sm" data-renov-nota="${v.id}" title="Agregar nota">📝</button>
-      </td></tr>`;
-  };
   const filaSeg = s=>{
     const atras = s.estado==='abierto' && s.proximo && s.proximo<=hoy;
     const est = s.estado==='ganado' ? '<span class="pill pill-green">Ganada</span>' : s.estado==='perdido' ? `<span class="pill pill-red" title="${(s.motivo||'').replace(/"/g,'&quot;')}">Perdida</span>` : atras ? `<span class="pill pill-red">Seguimiento atrasado</span>` : '<span class="pill pill-gold">Abierta</span>';
@@ -103,7 +85,7 @@ function viewSeguimiento(){
     </tr>`;
   };
   return `
-    <div class="page-head"><div><h1>🔔 Seguimiento</h1><p>Renovaciones por confirmar y cotizaciones abiertas: que ningún cliente se quede sin respuesta.</p></div><button class="btn btn-primary" id="btnNuevoSeguimiento">+ Nueva cotización / pendiente</button></div>
+    <div class="page-head"><div><h1>🔔 Seguimiento y cotizaciones</h1><p>Cotizaciones enviadas y pendientes de clientes, con su próximo seguimiento. Arriba, el resumen de renovaciones por confirmar.</p></div><button class="btn btn-primary" id="btnNuevoSeguimiento">+ Nueva cotización / pendiente</button></div>
     <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-bottom:14px;">
       ${tarjeta('Vencidas sin confirmar', vencidasSinConfirmar.length, '#B8483A', 'Últimos 60 días')}
       ${tarjeta('Vencen en 15 días', proximas15.length, '#B8823D', 'Sin confirmar todavía')}
@@ -112,10 +94,9 @@ function viewSeguimiento(){
       ${tarjeta('Cotizaciones abiertas', cotAbiertas.length, '#1F4B41', [cotUSD?fmtUSD(cotUSD):'', cotPEN?fmtMoney(cotPEN):''].filter(Boolean).join(' · ') + (tasaCierre!=null?` · cierre ${tasaCierre}% (90 d)`:''))}
     </div>
     <div class="toolbar"><input type="text" id="segBuscar" placeholder="Buscar cliente, póliza o producto…" value="${filtroSegBusqueda.replace(/"/g,'&quot;')}" style="min-width:260px;"></div>
-    <div class="panel-title">Renovaciones (${renovVisibles.length}) <span class="hint" style="font-weight:400;">— pólizas del CRM que vencen en 45 días o vencieron hace menos de 60 días</span></div>
-    <div class="card" style="padding:0;overflow:auto;margin-bottom:18px;max-height:460px;">
-      <table><thead><tr><th>Cliente</th><th>Producto</th><th>Vence</th><th>Estado</th><th>Acción</th></tr></thead>
-      <tbody>${renovVisibles.length ? renovVisibles.map(filaRenov).join('') : '<tr class="empty-row"><td colspan="5">No hay renovaciones en este rango.</td></tr>'}</tbody></table>
+    <div class="card" style="margin-bottom:18px;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;" id="avisoRenovEnMesa">
+      <div style="font-size:13.5px;">🔁 Las renovaciones de las pólizas del CRM (${renov.length} vencen en 45 días o vencieron hace menos de 60) se gestionan en la <b>Mesa de renovaciones</b>: WhatsApp, etapa, nota, propuesta y PDF de la renovación.</div>
+      <a href="#" id="lnkSegIrMesa" style="font-size:12.5px;">Ir a la Mesa de renovaciones →</a>
     </div>
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
       <div class="panel-title" style="margin:0;">Cotizaciones y pendientes</div>
